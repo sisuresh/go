@@ -40,11 +40,11 @@ var XdrFilesSHA256 = map[string]string{
 	"xdr/Stellar-contract.x":                "e92d679eb8682b59ad0262422ddca3a43ad5498702ae2e90210bc1f5cead7a8c",
 	"xdr/Stellar-exporter.x":                "a00c83d02e8c8382e06f79a191f1fb5abd097a4bbcab8481c67467e3270e0529",
 	"xdr/Stellar-internal.x":                "227835866c1b2122d1eaf28839ba85ea7289d1cb681dda4ca619c2da3d71fe00",
-	"xdr/Stellar-ledger-entries.x":          "badd13fe5551d18e94f96e33455bf147b7924f57c07776501148a18ca0337437",
+	"xdr/Stellar-ledger-entries.x":          "d8087ff49999f8b179930e4cfa5a446a499b8d9dde3323b86aa8e8f0967e6efe",
 	"xdr/Stellar-ledger.x":                  "b98cc304cb7c7966d6d17842bbe9d7eb7e2af3039d6dafe306e52fa99900d6dc",
 	"xdr/Stellar-overlay.x":                 "8c9b9c13c86fa4672f03d741705b41e7221be0fc48e1ea6eeb1ba07d31ec0723",
-	"xdr/Stellar-transaction.x":             "ecbe34d950fc0e064de151c0da21f6b6d36dddfa77feffd8c186e5acd35b90c3",
-	"xdr/Stellar-types.x":                   "3c56d9553b4b273967c4330db1cbdac8fba333c46f44d650fcdf2fe10744c46a",
+	"xdr/Stellar-transaction.x":             "71a189737feebd47fffa4e7d28fe5abca5f43669608511af4185418a4a1341e3",
+	"xdr/Stellar-types.x":                   "e48f39b1ba9cb4133ed1de87eedcbe8f8237596d333b1581fb44683a1a59f5e1",
 }
 
 var ErrMaxDecodingDepthReached = errors.New("maximum decoding depth reached")
@@ -2829,6 +2829,8 @@ var _ xdrType = (*ThresholdIndexes)(nil)
 //	     CONTRACT_CODE = 7,
 //	     CONFIG_SETTING = 8,
 //	     TTL = 9
+//	     ,
+//	     ML_DSA_KEY = 10
 //	 };
 type LedgerEntryType int32
 
@@ -2843,19 +2845,21 @@ const (
 	LedgerEntryTypeContractCode     LedgerEntryType = 7
 	LedgerEntryTypeConfigSetting    LedgerEntryType = 8
 	LedgerEntryTypeTtl              LedgerEntryType = 9
+	LedgerEntryTypeMlDsaKey         LedgerEntryType = 10
 )
 
 var ledgerEntryTypeMap = map[int32]string{
-	0: "LedgerEntryTypeAccount",
-	1: "LedgerEntryTypeTrustline",
-	2: "LedgerEntryTypeOffer",
-	3: "LedgerEntryTypeData",
-	4: "LedgerEntryTypeClaimableBalance",
-	5: "LedgerEntryTypeLiquidityPool",
-	6: "LedgerEntryTypeContractData",
-	7: "LedgerEntryTypeContractCode",
-	8: "LedgerEntryTypeConfigSetting",
-	9: "LedgerEntryTypeTtl",
+	0:  "LedgerEntryTypeAccount",
+	1:  "LedgerEntryTypeTrustline",
+	2:  "LedgerEntryTypeOffer",
+	3:  "LedgerEntryTypeData",
+	4:  "LedgerEntryTypeClaimableBalance",
+	5:  "LedgerEntryTypeLiquidityPool",
+	6:  "LedgerEntryTypeContractData",
+	7:  "LedgerEntryTypeContractCode",
+	8:  "LedgerEntryTypeConfigSetting",
+	9:  "LedgerEntryTypeTtl",
+	10: "LedgerEntryTypeMlDsaKey",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -8516,6 +8520,198 @@ func (s TtlEntry) xdrType() {}
 
 var _ xdrType = (*TtlEntry)(nil)
 
+// MlDsaKeyEntryExt is an XDR NestedUnion defines as:
+//
+//	union switch (int v)
+//	     {
+//	     case 0:
+//	         void;
+//	     }
+type MlDsaKeyEntryExt struct {
+	V int32
+}
+
+// SwitchFieldName returns the field name in which this union's
+// discriminant is stored
+func (u MlDsaKeyEntryExt) SwitchFieldName() string {
+	return "V"
+}
+
+// ArmForSwitch returns which field name should be used for storing
+// the value for an instance of MlDsaKeyEntryExt
+func (u MlDsaKeyEntryExt) ArmForSwitch(sw int32) (string, bool) {
+	switch int32(sw) {
+	case 0:
+		return "", true
+	}
+	return "-", false
+}
+
+// NewMlDsaKeyEntryExt creates a new  MlDsaKeyEntryExt.
+func NewMlDsaKeyEntryExt(v int32, value interface{}) (result MlDsaKeyEntryExt, err error) {
+	result.V = v
+	switch int32(v) {
+	case 0:
+		// void
+	}
+	return
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (u MlDsaKeyEntryExt) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if _, err = e.EncodeInt(int32(u.V)); err != nil {
+		return err
+	}
+	switch int32(u.V) {
+	case 0:
+		// Void
+		return nil
+	}
+	return fmt.Errorf("V (int32) switch value '%d' is not valid for union MlDsaKeyEntryExt", u.V)
+}
+
+var _ decoderFrom = (*MlDsaKeyEntryExt)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (u *MlDsaKeyEntryExt) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding MlDsaKeyEntryExt: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	u.V, nTmp, err = d.DecodeInt()
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Int: %w", err)
+	}
+	switch int32(u.V) {
+	case 0:
+		// Void
+		return n, nil
+	}
+	return n, fmt.Errorf("union MlDsaKeyEntryExt has invalid V (int32) switch value '%d'", u.V)
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s MlDsaKeyEntryExt) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *MlDsaKeyEntryExt) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*MlDsaKeyEntryExt)(nil)
+	_ encoding.BinaryUnmarshaler = (*MlDsaKeyEntryExt)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s MlDsaKeyEntryExt) xdrType() {}
+
+var _ xdrType = (*MlDsaKeyEntryExt)(nil)
+
+// MlDsaKeyEntry is an XDR Struct defines as:
+//
+//	struct MlDsaKeyEntry
+//	 {
+//	     Hash keyID;             // SHA-256 of publicKey
+//	     opaque publicKey[1952]; // FIPS 204 pkEncode, ML-DSA-65
+//	     union switch (int v)
+//	     {
+//	     case 0:
+//	         void;
+//	     }
+//	     ext;
+//	 };
+type MlDsaKeyEntry struct {
+	KeyId     Hash
+	PublicKey [1952]byte `xdrmaxsize:"1952"`
+	Ext       MlDsaKeyEntryExt
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *MlDsaKeyEntry) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.KeyId.EncodeTo(e); err != nil {
+		return err
+	}
+	if _, err = e.EncodeFixedOpaque(s.PublicKey[:]); err != nil {
+		return err
+	}
+	if err = s.Ext.EncodeTo(e); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*MlDsaKeyEntry)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *MlDsaKeyEntry) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding MlDsaKeyEntry: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.KeyId.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Hash: %w", err)
+	}
+	nTmp, err = d.DecodeFixedOpaqueInplace(s.PublicKey[:])
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding PublicKey: %w", err)
+	}
+	nTmp, err = s.Ext.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding MlDsaKeyEntryExt: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s MlDsaKeyEntry) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *MlDsaKeyEntry) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*MlDsaKeyEntry)(nil)
+	_ encoding.BinaryUnmarshaler = (*MlDsaKeyEntry)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s MlDsaKeyEntry) xdrType() {}
+
+var _ xdrType = (*MlDsaKeyEntry)(nil)
+
 // LedgerEntryExtensionV1Ext is an XDR NestedUnion defines as:
 //
 //	union switch (int v)
@@ -8741,6 +8937,8 @@ var _ xdrType = (*LedgerEntryExtensionV1)(nil)
 //	         ConfigSettingEntry configSetting;
 //	     case TTL:
 //	         TTLEntry ttl;
+//	     case ML_DSA_KEY:
+//	         MlDsaKeyEntry mlDsaKey;
 //	     }
 type LedgerEntryData struct {
 	Type             LedgerEntryType
@@ -8754,6 +8952,7 @@ type LedgerEntryData struct {
 	ContractCode     *ContractCodeEntry
 	ConfigSetting    *ConfigSettingEntry
 	Ttl              *TtlEntry
+	MlDsaKey         *MlDsaKeyEntry
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -8786,6 +8985,8 @@ func (u LedgerEntryData) ArmForSwitch(sw int32) (string, bool) {
 		return "ConfigSetting", true
 	case LedgerEntryTypeTtl:
 		return "Ttl", true
+	case LedgerEntryTypeMlDsaKey:
+		return "MlDsaKey", true
 	}
 	return "-", false
 }
@@ -8864,6 +9065,13 @@ func NewLedgerEntryData(aType LedgerEntryType, value interface{}) (result Ledger
 			return
 		}
 		result.Ttl = &tv
+	case LedgerEntryTypeMlDsaKey:
+		tv, ok := value.(MlDsaKeyEntry)
+		if !ok {
+			err = errors.New("invalid value, must be MlDsaKeyEntry")
+			return
+		}
+		result.MlDsaKey = &tv
 	}
 	return
 }
@@ -9118,6 +9326,31 @@ func (u LedgerEntryData) GetTtl() (result TtlEntry, ok bool) {
 	return
 }
 
+// MustMlDsaKey retrieves the MlDsaKey value from the union,
+// panicing if the value is not set.
+func (u LedgerEntryData) MustMlDsaKey() MlDsaKeyEntry {
+	val, ok := u.GetMlDsaKey()
+
+	if !ok {
+		panic("arm MlDsaKey is not set")
+	}
+
+	return val
+}
+
+// GetMlDsaKey retrieves the MlDsaKey value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u LedgerEntryData) GetMlDsaKey() (result MlDsaKeyEntry, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "MlDsaKey" {
+		result = *u.MlDsaKey
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u LedgerEntryData) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -9172,6 +9405,11 @@ func (u LedgerEntryData) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case LedgerEntryTypeTtl:
 		if err = (*u.Ttl).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case LedgerEntryTypeMlDsaKey:
+		if err = (*u.MlDsaKey).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -9303,6 +9541,17 @@ func (u *LedgerEntryData) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error)
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding TtlEntry: %w", err)
+		}
+		return n, nil
+	case LedgerEntryTypeMlDsaKey:
+		if err = xdr.TrackOutputBytesOf[MlDsaKeyEntry](d); err != nil {
+			return n, fmt.Errorf("decoding MlDsaKeyEntry: %w", err)
+		}
+		u.MlDsaKey = new(MlDsaKeyEntry)
+		nTmp, err = (*u.MlDsaKey).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding MlDsaKeyEntry: %w", err)
 		}
 		return n, nil
 	}
@@ -9520,6 +9769,8 @@ var _ xdrType = (*LedgerEntryExt)(nil)
 //	         ConfigSettingEntry configSetting;
 //	     case TTL:
 //	         TTLEntry ttl;
+//	     case ML_DSA_KEY:
+//	         MlDsaKeyEntry mlDsaKey;
 //	     }
 //	     data;
 //
@@ -10311,6 +10562,71 @@ func (s LedgerKeyTtl) xdrType() {}
 
 var _ xdrType = (*LedgerKeyTtl)(nil)
 
+// LedgerKeyMlDsaKey is an XDR NestedStruct defines as:
+//
+//	struct
+//	     {
+//	         Hash keyID;
+//	     }
+type LedgerKeyMlDsaKey struct {
+	KeyId Hash
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *LedgerKeyMlDsaKey) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.KeyId.EncodeTo(e); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*LedgerKeyMlDsaKey)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *LedgerKeyMlDsaKey) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding LedgerKeyMlDsaKey: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.KeyId.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Hash: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s LedgerKeyMlDsaKey) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *LedgerKeyMlDsaKey) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*LedgerKeyMlDsaKey)(nil)
+	_ encoding.BinaryUnmarshaler = (*LedgerKeyMlDsaKey)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s LedgerKeyMlDsaKey) xdrType() {}
+
+var _ xdrType = (*LedgerKeyMlDsaKey)(nil)
+
 // LedgerKey is an XDR Union defines as:
 //
 //	union LedgerKey switch (LedgerEntryType type)
@@ -10376,6 +10692,11 @@ var _ xdrType = (*LedgerKeyTtl)(nil)
 //	         // Hash of the LedgerKey that is associated with this TTLEntry
 //	         Hash keyHash;
 //	     } ttl;
+//	 case ML_DSA_KEY:
+//	     struct
+//	     {
+//	         Hash keyID;
+//	     } mlDsaKey;
 //	 };
 type LedgerKey struct {
 	Type             LedgerEntryType
@@ -10389,6 +10710,7 @@ type LedgerKey struct {
 	ContractCode     *LedgerKeyContractCode
 	ConfigSetting    *LedgerKeyConfigSetting
 	Ttl              *LedgerKeyTtl
+	MlDsaKey         *LedgerKeyMlDsaKey
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -10421,6 +10743,8 @@ func (u LedgerKey) ArmForSwitch(sw int32) (string, bool) {
 		return "ConfigSetting", true
 	case LedgerEntryTypeTtl:
 		return "Ttl", true
+	case LedgerEntryTypeMlDsaKey:
+		return "MlDsaKey", true
 	}
 	return "-", false
 }
@@ -10499,6 +10823,13 @@ func NewLedgerKey(aType LedgerEntryType, value interface{}) (result LedgerKey, e
 			return
 		}
 		result.Ttl = &tv
+	case LedgerEntryTypeMlDsaKey:
+		tv, ok := value.(LedgerKeyMlDsaKey)
+		if !ok {
+			err = errors.New("invalid value, must be LedgerKeyMlDsaKey")
+			return
+		}
+		result.MlDsaKey = &tv
 	}
 	return
 }
@@ -10753,6 +11084,31 @@ func (u LedgerKey) GetTtl() (result LedgerKeyTtl, ok bool) {
 	return
 }
 
+// MustMlDsaKey retrieves the MlDsaKey value from the union,
+// panicing if the value is not set.
+func (u LedgerKey) MustMlDsaKey() LedgerKeyMlDsaKey {
+	val, ok := u.GetMlDsaKey()
+
+	if !ok {
+		panic("arm MlDsaKey is not set")
+	}
+
+	return val
+}
+
+// GetMlDsaKey retrieves the MlDsaKey value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u LedgerKey) GetMlDsaKey() (result LedgerKeyMlDsaKey, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "MlDsaKey" {
+		result = *u.MlDsaKey
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u LedgerKey) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -10807,6 +11163,11 @@ func (u LedgerKey) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case LedgerEntryTypeTtl:
 		if err = (*u.Ttl).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case LedgerEntryTypeMlDsaKey:
+		if err = (*u.MlDsaKey).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -10940,6 +11301,17 @@ func (u *LedgerKey) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
 			return n, fmt.Errorf("decoding LedgerKeyTtl: %w", err)
 		}
 		return n, nil
+	case LedgerEntryTypeMlDsaKey:
+		if err = xdr.TrackOutputBytesOf[LedgerKeyMlDsaKey](d); err != nil {
+			return n, fmt.Errorf("decoding LedgerKeyMlDsaKey: %w", err)
+		}
+		u.MlDsaKey = new(LedgerKeyMlDsaKey)
+		nTmp, err = (*u.MlDsaKey).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding LedgerKeyMlDsaKey: %w", err)
+		}
+		return n, nil
 	}
 	return n, fmt.Errorf("union LedgerKey has invalid Type (LedgerEntryType) switch value '%d'", u.Type)
 }
@@ -10990,6 +11362,8 @@ var _ xdrType = (*LedgerKey)(nil)
 //	     ,
 //	     ENVELOPE_TYPE_TX_V2 = 11,
 //	     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 12
+//	     ,
+//	     ENVELOPE_TYPE_SCOPED_TX_SIGNATURE = 13
 //	 };
 type EnvelopeType int32
 
@@ -11007,6 +11381,7 @@ const (
 	EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress EnvelopeType = 10
 	EnvelopeTypeEnvelopeTypeTxV2                            EnvelopeType = 11
 	EnvelopeTypeEnvelopeTypeTxFeeBumpV2                     EnvelopeType = 12
+	EnvelopeTypeEnvelopeTypeScopedTxSignature               EnvelopeType = 13
 )
 
 var envelopeTypeMap = map[int32]string{
@@ -11023,6 +11398,7 @@ var envelopeTypeMap = map[int32]string{
 	10: "EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress",
 	11: "EnvelopeTypeEnvelopeTypeTxV2",
 	12: "EnvelopeTypeEnvelopeTypeTxFeeBumpV2",
+	13: "EnvelopeTypeEnvelopeTypeScopedTxSignature",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -27006,6 +27382,8 @@ var _ xdrType = (*DecoratedSignature)(nil)
 //	     INVOKE_HOST_FUNCTION = 24,
 //	     EXTEND_FOOTPRINT_TTL = 25,
 //	     RESTORE_FOOTPRINT = 26
+//	     ,
+//	     REGISTER_ML_DSA_KEY = 27
 //	 };
 type OperationType int32
 
@@ -27037,6 +27415,7 @@ const (
 	OperationTypeInvokeHostFunction            OperationType = 24
 	OperationTypeExtendFootprintTtl            OperationType = 25
 	OperationTypeRestoreFootprint              OperationType = 26
+	OperationTypeRegisterMlDsaKey              OperationType = 27
 )
 
 var operationTypeMap = map[int32]string{
@@ -27067,6 +27446,7 @@ var operationTypeMap = map[int32]string{
 	24: "OperationTypeInvokeHostFunction",
 	25: "OperationTypeExtendFootprintTtl",
 	26: "OperationTypeRestoreFootprint",
+	27: "OperationTypeRegisterMlDsaKey",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -32477,6 +32857,71 @@ func (s RestoreFootprintOp) xdrType() {}
 
 var _ xdrType = (*RestoreFootprintOp)(nil)
 
+// RegisterMlDsaKeyOp is an XDR Struct defines as:
+//
+//	struct RegisterMlDsaKeyOp
+//	 {
+//	     opaque publicKey[1952];
+//	 };
+type RegisterMlDsaKeyOp struct {
+	PublicKey [1952]byte `xdrmaxsize:"1952"`
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *RegisterMlDsaKeyOp) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if _, err = e.EncodeFixedOpaque(s.PublicKey[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*RegisterMlDsaKeyOp)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *RegisterMlDsaKeyOp) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding RegisterMlDsaKeyOp: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = d.DecodeFixedOpaqueInplace(s.PublicKey[:])
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding PublicKey: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s RegisterMlDsaKeyOp) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *RegisterMlDsaKeyOp) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*RegisterMlDsaKeyOp)(nil)
+	_ encoding.BinaryUnmarshaler = (*RegisterMlDsaKeyOp)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s RegisterMlDsaKeyOp) xdrType() {}
+
+var _ xdrType = (*RegisterMlDsaKeyOp)(nil)
+
 // OperationBody is an XDR NestedUnion defines as:
 //
 //	union switch (OperationType type)
@@ -32535,6 +32980,8 @@ var _ xdrType = (*RestoreFootprintOp)(nil)
 //	         ExtendFootprintTTLOp extendFootprintTTLOp;
 //	     case RESTORE_FOOTPRINT:
 //	         RestoreFootprintOp restoreFootprintOp;
+//	     case REGISTER_ML_DSA_KEY:
+//	         RegisterMlDsaKeyOp registerMlDsaKeyOp;
 //	     }
 type OperationBody struct {
 	Type                            OperationType
@@ -32563,6 +33010,7 @@ type OperationBody struct {
 	InvokeHostFunctionOp            *InvokeHostFunctionOp
 	ExtendFootprintTtlOp            *ExtendFootprintTtlOp
 	RestoreFootprintOp              *RestoreFootprintOp
+	RegisterMlDsaKeyOp              *RegisterMlDsaKeyOp
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -32629,6 +33077,8 @@ func (u OperationBody) ArmForSwitch(sw int32) (string, bool) {
 		return "ExtendFootprintTtlOp", true
 	case OperationTypeRestoreFootprint:
 		return "RestoreFootprintOp", true
+	case OperationTypeRegisterMlDsaKey:
+		return "RegisterMlDsaKeyOp", true
 	}
 	return "-", false
 }
@@ -32816,6 +33266,13 @@ func NewOperationBody(aType OperationType, value interface{}) (result OperationB
 			return
 		}
 		result.RestoreFootprintOp = &tv
+	case OperationTypeRegisterMlDsaKey:
+		tv, ok := value.(RegisterMlDsaKeyOp)
+		if !ok {
+			err = errors.New("invalid value, must be RegisterMlDsaKeyOp")
+			return
+		}
+		result.RegisterMlDsaKeyOp = &tv
 	}
 	return
 }
@@ -33445,6 +33902,31 @@ func (u OperationBody) GetRestoreFootprintOp() (result RestoreFootprintOp, ok bo
 	return
 }
 
+// MustRegisterMlDsaKeyOp retrieves the RegisterMlDsaKeyOp value from the union,
+// panicing if the value is not set.
+func (u OperationBody) MustRegisterMlDsaKeyOp() RegisterMlDsaKeyOp {
+	val, ok := u.GetRegisterMlDsaKeyOp()
+
+	if !ok {
+		panic("arm RegisterMlDsaKeyOp is not set")
+	}
+
+	return val
+}
+
+// GetRegisterMlDsaKeyOp retrieves the RegisterMlDsaKeyOp value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u OperationBody) GetRegisterMlDsaKeyOp() (result RegisterMlDsaKeyOp, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "RegisterMlDsaKeyOp" {
+		result = *u.RegisterMlDsaKeyOp
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u OperationBody) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -33580,6 +34062,11 @@ func (u OperationBody) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case OperationTypeRestoreFootprint:
 		if err = (*u.RestoreFootprintOp).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case OperationTypeRegisterMlDsaKey:
+		if err = (*u.RegisterMlDsaKeyOp).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -33884,6 +34371,17 @@ func (u *OperationBody) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
 			return n, fmt.Errorf("decoding RestoreFootprintOp: %w", err)
 		}
 		return n, nil
+	case OperationTypeRegisterMlDsaKey:
+		if err = xdr.TrackOutputBytesOf[RegisterMlDsaKeyOp](d); err != nil {
+			return n, fmt.Errorf("decoding RegisterMlDsaKeyOp: %w", err)
+		}
+		u.RegisterMlDsaKeyOp = new(RegisterMlDsaKeyOp)
+		nTmp, err = (*u.RegisterMlDsaKeyOp).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding RegisterMlDsaKeyOp: %w", err)
+		}
+		return n, nil
 	}
 	return n, fmt.Errorf("union OperationBody has invalid Type (OperationType) switch value '%d'", u.Type)
 }
@@ -33981,6 +34479,8 @@ var _ xdrType = (*OperationBody)(nil)
 //	         ExtendFootprintTTLOp extendFootprintTTLOp;
 //	     case RESTORE_FOOTPRINT:
 //	         RestoreFootprintOp restoreFootprintOp;
+//	     case REGISTER_ML_DSA_KEY:
+//	         RegisterMlDsaKeyOp registerMlDsaKeyOp;
 //	     }
 //	     body;
 //	 };
@@ -34069,6 +34569,71 @@ var (
 func (s Operation) xdrType() {}
 
 var _ xdrType = (*Operation)(nil)
+
+// SignatureScope is an XDR Typedef defines as:
+//
+//	typedef opaque SignatureScope[16];
+type SignatureScope [16]byte
+
+// XDRMaxSize implements the Sized interface for SignatureScope
+func (e SignatureScope) XDRMaxSize() int {
+	return 16
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *SignatureScope) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if _, err = e.EncodeFixedOpaque(s[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*SignatureScope)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *SignatureScope) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding SignatureScope: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = d.DecodeFixedOpaqueInplace(s[:])
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding SignatureScope: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s SignatureScope) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *SignatureScope) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*SignatureScope)(nil)
+	_ encoding.BinaryUnmarshaler = (*SignatureScope)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s SignatureScope) xdrType() {}
+
+var _ xdrType = (*SignatureScope)(nil)
 
 // HashIdPreimageOperationId is an XDR NestedStruct defines as:
 //
@@ -34535,6 +35100,91 @@ func (s HashIdPreimageSorobanAuthorizationWithAddress) xdrType() {}
 
 var _ xdrType = (*HashIdPreimageSorobanAuthorizationWithAddress)(nil)
 
+// HashIdPreimageScopedTxSignature is an XDR NestedStruct defines as:
+//
+//	struct
+//	     {
+//	         Hash networkID;
+//	         Hash txHash;
+//	         SignatureScope scope;
+//	     }
+type HashIdPreimageScopedTxSignature struct {
+	NetworkId Hash
+	TxHash    Hash
+	Scope     SignatureScope
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *HashIdPreimageScopedTxSignature) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.NetworkId.EncodeTo(e); err != nil {
+		return err
+	}
+	if err = s.TxHash.EncodeTo(e); err != nil {
+		return err
+	}
+	if err = s.Scope.EncodeTo(e); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*HashIdPreimageScopedTxSignature)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *HashIdPreimageScopedTxSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding HashIdPreimageScopedTxSignature: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.NetworkId.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Hash: %w", err)
+	}
+	nTmp, err = s.TxHash.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Hash: %w", err)
+	}
+	nTmp, err = s.Scope.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding SignatureScope: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s HashIdPreimageScopedTxSignature) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *HashIdPreimageScopedTxSignature) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*HashIdPreimageScopedTxSignature)(nil)
+	_ encoding.BinaryUnmarshaler = (*HashIdPreimageScopedTxSignature)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s HashIdPreimageScopedTxSignature) xdrType() {}
+
+var _ xdrType = (*HashIdPreimageScopedTxSignature)(nil)
+
 // HashIdPreimage is an XDR Union defines as:
 //
 //	union HashIDPreimage switch (EnvelopeType type)
@@ -34578,6 +35228,13 @@ var _ xdrType = (*HashIdPreimageSorobanAuthorizationWithAddress)(nil)
 //	         SCAddress address;
 //	         SorobanAuthorizedInvocation invocation;
 //	     } sorobanAuthorizationWithAddress;
+//	 case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+//	     struct
+//	     {
+//	         Hash networkID;
+//	         Hash txHash;
+//	         SignatureScope scope;
+//	     } scopedTxSignature;
 //	 };
 type HashIdPreimage struct {
 	Type                            EnvelopeType
@@ -34586,6 +35243,7 @@ type HashIdPreimage struct {
 	ContractId                      *HashIdPreimageContractId
 	SorobanAuthorization            *HashIdPreimageSorobanAuthorization
 	SorobanAuthorizationWithAddress *HashIdPreimageSorobanAuthorizationWithAddress
+	ScopedTxSignature               *HashIdPreimageScopedTxSignature
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -34608,6 +35266,8 @@ func (u HashIdPreimage) ArmForSwitch(sw int32) (string, bool) {
 		return "SorobanAuthorization", true
 	case EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
 		return "SorobanAuthorizationWithAddress", true
+	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
+		return "ScopedTxSignature", true
 	}
 	return "-", false
 }
@@ -34651,6 +35311,13 @@ func NewHashIdPreimage(aType EnvelopeType, value interface{}) (result HashIdPrei
 			return
 		}
 		result.SorobanAuthorizationWithAddress = &tv
+	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
+		tv, ok := value.(HashIdPreimageScopedTxSignature)
+		if !ok {
+			err = errors.New("invalid value, must be HashIdPreimageScopedTxSignature")
+			return
+		}
+		result.ScopedTxSignature = &tv
 	}
 	return
 }
@@ -34780,6 +35447,31 @@ func (u HashIdPreimage) GetSorobanAuthorizationWithAddress() (result HashIdPreim
 	return
 }
 
+// MustScopedTxSignature retrieves the ScopedTxSignature value from the union,
+// panicing if the value is not set.
+func (u HashIdPreimage) MustScopedTxSignature() HashIdPreimageScopedTxSignature {
+	val, ok := u.GetScopedTxSignature()
+
+	if !ok {
+		panic("arm ScopedTxSignature is not set")
+	}
+
+	return val
+}
+
+// GetScopedTxSignature retrieves the ScopedTxSignature value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u HashIdPreimage) GetScopedTxSignature() (result HashIdPreimageScopedTxSignature, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "ScopedTxSignature" {
+		result = *u.ScopedTxSignature
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u HashIdPreimage) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -34809,6 +35501,11 @@ func (u HashIdPreimage) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
 		if err = (*u.SorobanAuthorizationWithAddress).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
+		if err = (*u.ScopedTxSignature).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -34885,6 +35582,17 @@ func (u *HashIdPreimage) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) 
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding HashIdPreimageSorobanAuthorizationWithAddress: %w", err)
+		}
+		return n, nil
+	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
+		if err = xdr.TrackOutputBytesOf[HashIdPreimageScopedTxSignature](d); err != nil {
+			return n, fmt.Errorf("decoding HashIdPreimageScopedTxSignature: %w", err)
+		}
+		u.ScopedTxSignature = new(HashIdPreimageScopedTxSignature)
+		nTmp, err = (*u.ScopedTxSignature).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding HashIdPreimageScopedTxSignature: %w", err)
 		}
 		return n, nil
 	}
@@ -37436,17 +38144,21 @@ var _ xdrType = (*TransactionV1Envelope)(nil)
 //	 {
 //	     TX_SIGNATURE_LEGACY = 0,
 //	     TX_SIGNATURE_ED25519 = 1
+//	     ,
+//	     TX_SIGNATURE_ML_DSA_65 = 2
 //	 };
 type TransactionSignatureType int32
 
 const (
 	TransactionSignatureTypeTxSignatureLegacy  TransactionSignatureType = 0
 	TransactionSignatureTypeTxSignatureEd25519 TransactionSignatureType = 1
+	TransactionSignatureTypeTxSignatureMlDsa65 TransactionSignatureType = 2
 )
 
 var transactionSignatureTypeMap = map[int32]string{
 	0: "TransactionSignatureTypeTxSignatureLegacy",
 	1: "TransactionSignatureTypeTxSignatureEd25519",
+	2: "TransactionSignatureTypeTxSignatureMlDsa65",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -37593,6 +38305,91 @@ func (s Ed25519KeyedSignature) xdrType() {}
 
 var _ xdrType = (*Ed25519KeyedSignature)(nil)
 
+// MlDsa65Signature is an XDR Struct defines as:
+//
+//	struct MlDsa65Signature
+//	 {
+//	     Hash keyID; // SHA-256 of the signer's public key
+//	     SignatureScope scope;
+//	     opaque signature[3309];
+//	 };
+type MlDsa65Signature struct {
+	KeyId     Hash
+	Scope     SignatureScope
+	Signature [3309]byte `xdrmaxsize:"3309"`
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *MlDsa65Signature) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.KeyId.EncodeTo(e); err != nil {
+		return err
+	}
+	if err = s.Scope.EncodeTo(e); err != nil {
+		return err
+	}
+	if _, err = e.EncodeFixedOpaque(s.Signature[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*MlDsa65Signature)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *MlDsa65Signature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding MlDsa65Signature: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.KeyId.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Hash: %w", err)
+	}
+	nTmp, err = s.Scope.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding SignatureScope: %w", err)
+	}
+	nTmp, err = d.DecodeFixedOpaqueInplace(s.Signature[:])
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Signature: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s MlDsa65Signature) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *MlDsa65Signature) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*MlDsa65Signature)(nil)
+	_ encoding.BinaryUnmarshaler = (*MlDsa65Signature)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s MlDsa65Signature) xdrType() {}
+
+var _ xdrType = (*MlDsa65Signature)(nil)
+
 // TransactionSignature is an XDR Union defines as:
 //
 //	union TransactionSignature switch (TransactionSignatureType type)
@@ -37601,11 +38398,14 @@ var _ xdrType = (*Ed25519KeyedSignature)(nil)
 //	     DecoratedSignature legacy;
 //	 case TX_SIGNATURE_ED25519:
 //	     Ed25519KeyedSignature ed25519;
+//	 case TX_SIGNATURE_ML_DSA_65:
+//	     MlDsa65Signature mlDsa65;
 //	 };
 type TransactionSignature struct {
 	Type    TransactionSignatureType
 	Legacy  *DecoratedSignature
 	Ed25519 *Ed25519KeyedSignature
+	MlDsa65 *MlDsa65Signature
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -37622,6 +38422,8 @@ func (u TransactionSignature) ArmForSwitch(sw int32) (string, bool) {
 		return "Legacy", true
 	case TransactionSignatureTypeTxSignatureEd25519:
 		return "Ed25519", true
+	case TransactionSignatureTypeTxSignatureMlDsa65:
+		return "MlDsa65", true
 	}
 	return "-", false
 }
@@ -37644,6 +38446,13 @@ func NewTransactionSignature(aType TransactionSignatureType, value interface{}) 
 			return
 		}
 		result.Ed25519 = &tv
+	case TransactionSignatureTypeTxSignatureMlDsa65:
+		tv, ok := value.(MlDsa65Signature)
+		if !ok {
+			err = errors.New("invalid value, must be MlDsa65Signature")
+			return
+		}
+		result.MlDsa65 = &tv
 	}
 	return
 }
@@ -37698,6 +38507,31 @@ func (u TransactionSignature) GetEd25519() (result Ed25519KeyedSignature, ok boo
 	return
 }
 
+// MustMlDsa65 retrieves the MlDsa65 value from the union,
+// panicing if the value is not set.
+func (u TransactionSignature) MustMlDsa65() MlDsa65Signature {
+	val, ok := u.GetMlDsa65()
+
+	if !ok {
+		panic("arm MlDsa65 is not set")
+	}
+
+	return val
+}
+
+// GetMlDsa65 retrieves the MlDsa65 value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u TransactionSignature) GetMlDsa65() (result MlDsa65Signature, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "MlDsa65" {
+		result = *u.MlDsa65
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u TransactionSignature) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -37712,6 +38546,11 @@ func (u TransactionSignature) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case TransactionSignatureTypeTxSignatureEd25519:
 		if err = (*u.Ed25519).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case TransactionSignatureTypeTxSignatureMlDsa65:
+		if err = (*u.MlDsa65).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -37755,6 +38594,17 @@ func (u *TransactionSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, e
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding Ed25519KeyedSignature: %w", err)
+		}
+		return n, nil
+	case TransactionSignatureTypeTxSignatureMlDsa65:
+		if err = xdr.TrackOutputBytesOf[MlDsa65Signature](d); err != nil {
+			return n, fmt.Errorf("decoding MlDsa65Signature: %w", err)
+		}
+		u.MlDsa65 = new(MlDsa65Signature)
+		nTmp, err = (*u.MlDsa65).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding MlDsa65Signature: %w", err)
 		}
 		return n, nil
 	}
@@ -48239,6 +49089,194 @@ func (s RestoreFootprintResult) xdrType() {}
 
 var _ xdrType = (*RestoreFootprintResult)(nil)
 
+// RegisterMlDsaKeyResultCode is an XDR Enum defines as:
+//
+//	enum RegisterMlDsaKeyResultCode
+//	 {
+//	     // codes considered as "success" for the operation
+//	     REGISTER_ML_DSA_KEY_SUCCESS = 0
+//	 };
+type RegisterMlDsaKeyResultCode int32
+
+const (
+	RegisterMlDsaKeyResultCodeRegisterMlDsaKeySuccess RegisterMlDsaKeyResultCode = 0
+)
+
+var registerMlDsaKeyResultCodeMap = map[int32]string{
+	0: "RegisterMlDsaKeyResultCodeRegisterMlDsaKeySuccess",
+}
+
+// ValidEnum validates a proposed value for this enum.  Implements
+// the Enum interface for RegisterMlDsaKeyResultCode
+func (e RegisterMlDsaKeyResultCode) ValidEnum(v int32) bool {
+	_, ok := registerMlDsaKeyResultCodeMap[v]
+	return ok
+}
+
+// String returns the name of `e`
+func (e RegisterMlDsaKeyResultCode) String() string {
+	name, _ := registerMlDsaKeyResultCodeMap[int32(e)]
+	return name
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (e RegisterMlDsaKeyResultCode) EncodeTo(enc *xdr.Encoder) error {
+	if _, ok := registerMlDsaKeyResultCodeMap[int32(e)]; !ok {
+		return fmt.Errorf("'%d' is not a valid RegisterMlDsaKeyResultCode enum value", e)
+	}
+	_, err := enc.EncodeInt(int32(e))
+	return err
+}
+
+var _ decoderFrom = (*RegisterMlDsaKeyResultCode)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (e *RegisterMlDsaKeyResultCode) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding RegisterMlDsaKeyResultCode: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	v, n, err := d.DecodeInt()
+	if err != nil {
+		return n, fmt.Errorf("decoding RegisterMlDsaKeyResultCode: %w", err)
+	}
+	if _, ok := registerMlDsaKeyResultCodeMap[v]; !ok {
+		return n, fmt.Errorf("'%d' is not a valid RegisterMlDsaKeyResultCode enum value", v)
+	}
+	*e = RegisterMlDsaKeyResultCode(v)
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s RegisterMlDsaKeyResultCode) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *RegisterMlDsaKeyResultCode) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*RegisterMlDsaKeyResultCode)(nil)
+	_ encoding.BinaryUnmarshaler = (*RegisterMlDsaKeyResultCode)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s RegisterMlDsaKeyResultCode) xdrType() {}
+
+var _ xdrType = (*RegisterMlDsaKeyResultCode)(nil)
+
+// RegisterMlDsaKeyResult is an XDR Union defines as:
+//
+//	union RegisterMlDsaKeyResult switch (RegisterMlDsaKeyResultCode code)
+//	 {
+//	 case REGISTER_ML_DSA_KEY_SUCCESS:
+//	     void;
+//	 };
+type RegisterMlDsaKeyResult struct {
+	Code RegisterMlDsaKeyResultCode
+}
+
+// SwitchFieldName returns the field name in which this union's
+// discriminant is stored
+func (u RegisterMlDsaKeyResult) SwitchFieldName() string {
+	return "Code"
+}
+
+// ArmForSwitch returns which field name should be used for storing
+// the value for an instance of RegisterMlDsaKeyResult
+func (u RegisterMlDsaKeyResult) ArmForSwitch(sw int32) (string, bool) {
+	switch RegisterMlDsaKeyResultCode(sw) {
+	case RegisterMlDsaKeyResultCodeRegisterMlDsaKeySuccess:
+		return "", true
+	}
+	return "-", false
+}
+
+// NewRegisterMlDsaKeyResult creates a new  RegisterMlDsaKeyResult.
+func NewRegisterMlDsaKeyResult(code RegisterMlDsaKeyResultCode, value interface{}) (result RegisterMlDsaKeyResult, err error) {
+	result.Code = code
+	switch RegisterMlDsaKeyResultCode(code) {
+	case RegisterMlDsaKeyResultCodeRegisterMlDsaKeySuccess:
+		// void
+	}
+	return
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (u RegisterMlDsaKeyResult) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = u.Code.EncodeTo(e); err != nil {
+		return err
+	}
+	switch RegisterMlDsaKeyResultCode(u.Code) {
+	case RegisterMlDsaKeyResultCodeRegisterMlDsaKeySuccess:
+		// Void
+		return nil
+	}
+	return fmt.Errorf("Code (RegisterMlDsaKeyResultCode) switch value '%d' is not valid for union RegisterMlDsaKeyResult", u.Code)
+}
+
+var _ decoderFrom = (*RegisterMlDsaKeyResult)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (u *RegisterMlDsaKeyResult) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding RegisterMlDsaKeyResult: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = u.Code.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding RegisterMlDsaKeyResultCode: %w", err)
+	}
+	switch RegisterMlDsaKeyResultCode(u.Code) {
+	case RegisterMlDsaKeyResultCodeRegisterMlDsaKeySuccess:
+		// Void
+		return n, nil
+	}
+	return n, fmt.Errorf("union RegisterMlDsaKeyResult has invalid Code (RegisterMlDsaKeyResultCode) switch value '%d'", u.Code)
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s RegisterMlDsaKeyResult) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *RegisterMlDsaKeyResult) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*RegisterMlDsaKeyResult)(nil)
+	_ encoding.BinaryUnmarshaler = (*RegisterMlDsaKeyResult)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s RegisterMlDsaKeyResult) xdrType() {}
+
+var _ xdrType = (*RegisterMlDsaKeyResult)(nil)
+
 // OperationResultCode is an XDR Enum defines as:
 //
 //	enum OperationResultCode
@@ -48401,6 +49439,8 @@ var _ xdrType = (*OperationResultCode)(nil)
 //	         ExtendFootprintTTLResult extendFootprintTTLResult;
 //	     case RESTORE_FOOTPRINT:
 //	         RestoreFootprintResult restoreFootprintResult;
+//	     case REGISTER_ML_DSA_KEY:
+//	         RegisterMlDsaKeyResult registerMlDsaKeyResult;
 //	     }
 type OperationResultTr struct {
 	Type                                OperationType
@@ -48431,6 +49471,7 @@ type OperationResultTr struct {
 	InvokeHostFunctionResult            *InvokeHostFunctionResult
 	ExtendFootprintTtlResult            *ExtendFootprintTtlResult
 	RestoreFootprintResult              *RestoreFootprintResult
+	RegisterMlDsaKeyResult              *RegisterMlDsaKeyResult
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -48497,6 +49538,8 @@ func (u OperationResultTr) ArmForSwitch(sw int32) (string, bool) {
 		return "ExtendFootprintTtlResult", true
 	case OperationTypeRestoreFootprint:
 		return "RestoreFootprintResult", true
+	case OperationTypeRegisterMlDsaKey:
+		return "RegisterMlDsaKeyResult", true
 	}
 	return "-", false
 }
@@ -48694,6 +49737,13 @@ func NewOperationResultTr(aType OperationType, value interface{}) (result Operat
 			return
 		}
 		result.RestoreFootprintResult = &tv
+	case OperationTypeRegisterMlDsaKey:
+		tv, ok := value.(RegisterMlDsaKeyResult)
+		if !ok {
+			err = errors.New("invalid value, must be RegisterMlDsaKeyResult")
+			return
+		}
+		result.RegisterMlDsaKeyResult = &tv
 	}
 	return
 }
@@ -49373,6 +50423,31 @@ func (u OperationResultTr) GetRestoreFootprintResult() (result RestoreFootprintR
 	return
 }
 
+// MustRegisterMlDsaKeyResult retrieves the RegisterMlDsaKeyResult value from the union,
+// panicing if the value is not set.
+func (u OperationResultTr) MustRegisterMlDsaKeyResult() RegisterMlDsaKeyResult {
+	val, ok := u.GetRegisterMlDsaKeyResult()
+
+	if !ok {
+		panic("arm RegisterMlDsaKeyResult is not set")
+	}
+
+	return val
+}
+
+// GetRegisterMlDsaKeyResult retrieves the RegisterMlDsaKeyResult value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u OperationResultTr) GetRegisterMlDsaKeyResult() (result RegisterMlDsaKeyResult, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "RegisterMlDsaKeyResult" {
+		result = *u.RegisterMlDsaKeyResult
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u OperationResultTr) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -49512,6 +50587,11 @@ func (u OperationResultTr) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case OperationTypeRestoreFootprint:
 		if err = (*u.RestoreFootprintResult).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case OperationTypeRegisterMlDsaKey:
+		if err = (*u.RegisterMlDsaKeyResult).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -49832,6 +50912,17 @@ func (u *OperationResultTr) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, erro
 			return n, fmt.Errorf("decoding RestoreFootprintResult: %w", err)
 		}
 		return n, nil
+	case OperationTypeRegisterMlDsaKey:
+		if err = xdr.TrackOutputBytesOf[RegisterMlDsaKeyResult](d); err != nil {
+			return n, fmt.Errorf("decoding RegisterMlDsaKeyResult: %w", err)
+		}
+		u.RegisterMlDsaKeyResult = new(RegisterMlDsaKeyResult)
+		nTmp, err = (*u.RegisterMlDsaKeyResult).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding RegisterMlDsaKeyResult: %w", err)
+		}
+		return n, nil
 	}
 	return n, fmt.Errorf("union OperationResultTr has invalid Type (OperationType) switch value '%d'", u.Type)
 }
@@ -49925,6 +51016,8 @@ var _ xdrType = (*OperationResultTr)(nil)
 //	         ExtendFootprintTTLResult extendFootprintTTLResult;
 //	     case RESTORE_FOOTPRINT:
 //	         RestoreFootprintResult restoreFootprintResult;
+//	     case REGISTER_ML_DSA_KEY:
+//	         RegisterMlDsaKeyResult registerMlDsaKeyResult;
 //	     }
 //	     tr;
 //	 case opBAD_AUTH:
@@ -52361,6 +53454,7 @@ var _ xdrType = (*ExtensionPoint)(nil)
 //	     KEY_TYPE_PRE_AUTH_TX = 1,
 //	     KEY_TYPE_HASH_X = 2,
 //	     KEY_TYPE_ED25519_SIGNED_PAYLOAD = 3,
+//	     KEY_TYPE_ML_DSA_65 = 4,
 //	     // MUXED enum values for supported type are derived from the enum values
 //	     // above by ORing them with 0x100
 //	     KEY_TYPE_MUXED_ED25519 = 0x100
@@ -52372,6 +53466,7 @@ const (
 	CryptoKeyTypeKeyTypePreAuthTx            CryptoKeyType = 1
 	CryptoKeyTypeKeyTypeHashX                CryptoKeyType = 2
 	CryptoKeyTypeKeyTypeEd25519SignedPayload CryptoKeyType = 3
+	CryptoKeyTypeKeyTypeMlDsa65              CryptoKeyType = 4
 	CryptoKeyTypeKeyTypeMuxedEd25519         CryptoKeyType = 256
 )
 
@@ -52380,6 +53475,7 @@ var cryptoKeyTypeMap = map[int32]string{
 	1:   "CryptoKeyTypeKeyTypePreAuthTx",
 	2:   "CryptoKeyTypeKeyTypeHashX",
 	3:   "CryptoKeyTypeKeyTypeEd25519SignedPayload",
+	4:   "CryptoKeyTypeKeyTypeMlDsa65",
 	256: "CryptoKeyTypeKeyTypeMuxedEd25519",
 }
 
@@ -52545,6 +53641,8 @@ var _ xdrType = (*PublicKeyType)(nil)
 //	     SIGNER_KEY_TYPE_PRE_AUTH_TX = KEY_TYPE_PRE_AUTH_TX,
 //	     SIGNER_KEY_TYPE_HASH_X = KEY_TYPE_HASH_X,
 //	     SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD = KEY_TYPE_ED25519_SIGNED_PAYLOAD
+//	     ,
+//	     SIGNER_KEY_TYPE_ML_DSA_65 = KEY_TYPE_ML_DSA_65
 //	 };
 type SignerKeyType int32
 
@@ -52553,6 +53651,7 @@ const (
 	SignerKeyTypeSignerKeyTypePreAuthTx            SignerKeyType = 1
 	SignerKeyTypeSignerKeyTypeHashX                SignerKeyType = 2
 	SignerKeyTypeSignerKeyTypeEd25519SignedPayload SignerKeyType = 3
+	SignerKeyTypeSignerKeyTypeMlDsa65              SignerKeyType = 4
 )
 
 var signerKeyTypeMap = map[int32]string{
@@ -52560,6 +53659,7 @@ var signerKeyTypeMap = map[int32]string{
 	1: "SignerKeyTypeSignerKeyTypePreAuthTx",
 	2: "SignerKeyTypeSignerKeyTypeHashX",
 	3: "SignerKeyTypeSignerKeyTypeEd25519SignedPayload",
+	4: "SignerKeyTypeSignerKeyTypeMlDsa65",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -52871,6 +53971,9 @@ var _ xdrType = (*SignerKeyEd25519SignedPayload)(nil)
 //	         /* Payload to be raw signed by ed25519. */
 //	         opaque payload<64>;
 //	     } ed25519SignedPayload;
+//	 case SIGNER_KEY_TYPE_ML_DSA_65:
+//	     /* SHA-256 hash of the 1,952-byte ML-DSA-65 public key */
+//	     Hash mlDsa65;
 //	 };
 type SignerKey struct {
 	Type                 SignerKeyType
@@ -52878,6 +53981,7 @@ type SignerKey struct {
 	PreAuthTx            *Uint256
 	HashX                *Uint256
 	Ed25519SignedPayload *SignerKeyEd25519SignedPayload
+	MlDsa65              *Hash
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -52898,6 +54002,8 @@ func (u SignerKey) ArmForSwitch(sw int32) (string, bool) {
 		return "HashX", true
 	case SignerKeyTypeSignerKeyTypeEd25519SignedPayload:
 		return "Ed25519SignedPayload", true
+	case SignerKeyTypeSignerKeyTypeMlDsa65:
+		return "MlDsa65", true
 	}
 	return "-", false
 }
@@ -52934,6 +54040,13 @@ func NewSignerKey(aType SignerKeyType, value interface{}) (result SignerKey, err
 			return
 		}
 		result.Ed25519SignedPayload = &tv
+	case SignerKeyTypeSignerKeyTypeMlDsa65:
+		tv, ok := value.(Hash)
+		if !ok {
+			err = errors.New("invalid value, must be Hash")
+			return
+		}
+		result.MlDsa65 = &tv
 	}
 	return
 }
@@ -53038,6 +54151,31 @@ func (u SignerKey) GetEd25519SignedPayload() (result SignerKeyEd25519SignedPaylo
 	return
 }
 
+// MustMlDsa65 retrieves the MlDsa65 value from the union,
+// panicing if the value is not set.
+func (u SignerKey) MustMlDsa65() Hash {
+	val, ok := u.GetMlDsa65()
+
+	if !ok {
+		panic("arm MlDsa65 is not set")
+	}
+
+	return val
+}
+
+// GetMlDsa65 retrieves the MlDsa65 value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u SignerKey) GetMlDsa65() (result Hash, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "MlDsa65" {
+		result = *u.MlDsa65
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u SignerKey) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -53062,6 +54200,11 @@ func (u SignerKey) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case SignerKeyTypeSignerKeyTypeEd25519SignedPayload:
 		if err = (*u.Ed25519SignedPayload).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case SignerKeyTypeSignerKeyTypeMlDsa65:
+		if err = (*u.MlDsa65).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -53127,6 +54270,17 @@ func (u *SignerKey) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding SignerKeyEd25519SignedPayload: %w", err)
+		}
+		return n, nil
+	case SignerKeyTypeSignerKeyTypeMlDsa65:
+		if err = xdr.TrackOutputBytesOf[Hash](d); err != nil {
+			return n, fmt.Errorf("decoding Hash: %w", err)
+		}
+		u.MlDsa65 = new(Hash)
+		nTmp, err = (*u.MlDsa65).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding Hash: %w", err)
 		}
 		return n, nil
 	}

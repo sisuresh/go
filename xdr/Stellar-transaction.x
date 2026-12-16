@@ -65,6 +65,8 @@ enum OperationType
     INVOKE_HOST_FUNCTION = 24,
     EXTEND_FOOTPRINT_TTL = 25,
     RESTORE_FOOTPRINT = 26
+    ,
+    REGISTER_ML_DSA_KEY = 27
 };
 
 /* CreateAccount
@@ -650,6 +652,16 @@ struct RestoreFootprintOp
     ExtensionPoint ext;
 };
 
+/* Registers an ML-DSA-65 public key in the ledger.
+
+    Threshold: med
+    Result: RegisterMlDsaKeyResult
+*/
+struct RegisterMlDsaKeyOp
+{
+    opaque publicKey[1952];
+};
+
 /* An operation is the lowest unit of work that a transaction does */
 struct Operation
 {
@@ -714,9 +726,13 @@ struct Operation
         ExtendFootprintTTLOp extendFootprintTTLOp;
     case RESTORE_FOOTPRINT:
         RestoreFootprintOp restoreFootprintOp;
+    case REGISTER_ML_DSA_KEY:
+        RegisterMlDsaKeyOp registerMlDsaKeyOp;
     }
     body;
 };
+
+typedef opaque SignatureScope[16];
 
 union HashIDPreimage switch (EnvelopeType type)
 {
@@ -759,6 +775,13 @@ case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
         SCAddress address;
         SorobanAuthorizedInvocation invocation;
     } sorobanAuthorizationWithAddress;
+case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+    struct
+    {
+        Hash networkID;
+        Hash txHash;
+        SignatureScope scope;
+    } scopedTxSignature;
 };
 
 enum MemoType
@@ -976,6 +999,8 @@ enum TransactionSignatureType
 {
     TX_SIGNATURE_LEGACY = 0,
     TX_SIGNATURE_ED25519 = 1
+    ,
+    TX_SIGNATURE_ML_DSA_65 = 2
 };
 
 struct Ed25519KeyedSignature
@@ -984,12 +1009,21 @@ struct Ed25519KeyedSignature
     opaque signature[64];
 };
 
+struct MlDsa65Signature
+{
+    Hash keyID; // SHA-256 of the signer's public key
+    SignatureScope scope;
+    opaque signature[3309];
+};
+
 union TransactionSignature switch (TransactionSignatureType type)
 {
 case TX_SIGNATURE_LEGACY:
     DecoratedSignature legacy;
 case TX_SIGNATURE_ED25519:
     Ed25519KeyedSignature ed25519;
+case TX_SIGNATURE_ML_DSA_65:
+    MlDsa65Signature mlDsa65;
 };
 
 struct TransactionV2Envelope
@@ -1968,6 +2002,18 @@ case RESTORE_FOOTPRINT_INSUFFICIENT_REFUNDABLE_FEE:
     void;
 };
 
+enum RegisterMlDsaKeyResultCode
+{
+    // codes considered as "success" for the operation
+    REGISTER_ML_DSA_KEY_SUCCESS = 0
+};
+
+union RegisterMlDsaKeyResult switch (RegisterMlDsaKeyResultCode code)
+{
+case REGISTER_ML_DSA_KEY_SUCCESS:
+    void;
+};
+
 /* High level Operation Result */
 enum OperationResultCode
 {
@@ -2040,6 +2086,8 @@ case opINNER:
         ExtendFootprintTTLResult extendFootprintTTLResult;
     case RESTORE_FOOTPRINT:
         RestoreFootprintResult restoreFootprintResult;
+    case REGISTER_ML_DSA_KEY:
+        RegisterMlDsaKeyResult registerMlDsaKeyResult;
     }
     tr;
 case opBAD_AUTH:

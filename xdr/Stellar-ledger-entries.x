@@ -101,6 +101,8 @@ enum LedgerEntryType
     CONTRACT_CODE = 7,
     CONFIG_SETTING = 8,
     TTL = 9
+    ,
+    ML_DSA_KEY = 10
 };
 
 struct Signer
@@ -533,6 +535,18 @@ struct TTLEntry {
     uint32 liveUntilLedgerSeq;
 };
 
+struct MlDsaKeyEntry
+{
+    Hash keyID;             // SHA-256 of publicKey
+    opaque publicKey[1952]; // FIPS 204 pkEncode, ML-DSA-65
+    union switch (int v)
+    {
+    case 0:
+        void;
+    }
+    ext;
+};
+
 struct LedgerEntryExtensionV1
 {
     SponsorshipDescriptor sponsoringID;
@@ -571,6 +585,8 @@ struct LedgerEntry
         ConfigSettingEntry configSetting;
     case TTL:
         TTLEntry ttl;
+    case ML_DSA_KEY:
+        MlDsaKeyEntry mlDsaKey;
     }
     data;
 
@@ -648,6 +664,11 @@ case TTL:
         // Hash of the LedgerKey that is associated with this TTLEntry
         Hash keyHash;
     } ttl;
+case ML_DSA_KEY:
+    struct
+    {
+        Hash keyID;
+    } mlDsaKey;
 };
 
 // list of all envelope types used in the application
@@ -669,6 +690,8 @@ enum EnvelopeType
     ,
     ENVELOPE_TYPE_TX_V2 = 11,
     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 12
+    ,
+    ENVELOPE_TYPE_SCOPED_TX_SIGNATURE = 13
 };
 
 enum BucketListType

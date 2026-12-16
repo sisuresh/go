@@ -17,9 +17,9 @@ xdr/Stellar-exporter.x
 
 
 XDRGEN_COMMIT=b423e1da9504239fb3136cbcc5f9beeb37795837
-# Protocol 31 (CAP-0091): stellar-xdr@b39cd9b0, which exists only on the sisuresh/stellar-xdr-next fork.
+# Protocol 31 (CAP-0091, CAP-0092): stellar-xdr@207b584c, which exists only on the sisuresh/stellar-xdr-next fork.
 XDR_REPO=sisuresh/stellar-xdr-next
-XDR_COMMIT=b39cd9b065232f447c1b8804133bc0a4ce3cf554
+XDR_COMMIT=207b584c5ef22cbe79b4f9eb50b49c5dcdd07003
 
 .PHONY: xdr xdr-clean xdr-update
 
@@ -69,7 +69,7 @@ xdr/xdr_generated.go: $(XDRS)
 
 # Optional comma-separated features for #ifdef resolution in the XDR files.
 # Empty = no features enabled; only unconditional definitions are emitted.
-XDR_FEATURES ?= CAP_0091_KEYED_SIGNATURES
+XDR_FEATURES ?= CAP_0091_KEYED_SIGNATURES,CAP_0092_ML_DSA_SIGNATURES
 
 # Generates xdr/xdr_views_generated.go via a two-step pipeline:
 #   1. The rust `generator-definitions-json` tool parses the .x files and

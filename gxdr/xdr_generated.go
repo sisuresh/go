@@ -203,6 +203,7 @@ const (
 	CONTRACT_CODE     LedgerEntryType = 7
 	CONFIG_SETTING    LedgerEntryType = 8
 	TTL               LedgerEntryType = 9
+	ML_DSA_KEY        LedgerEntryType = 10
 )
 
 type Signer struct {
@@ -661,6 +662,21 @@ type TTLEntry struct {
 	LiveUntilLedgerSeq Uint32
 }
 
+type MlDsaKeyEntry struct {
+	// SHA-256 of publicKey
+	KeyID Hash
+	// FIPS 204 pkEncode, ML-DSA-65
+	PublicKey [1952]byte
+	Ext       XdrAnon_MlDsaKeyEntry_Ext
+}
+type XdrAnon_MlDsaKeyEntry_Ext struct {
+	// The union discriminant V selects among the following arms:
+	//   0:
+	//      void
+	V  int32
+	_u interface{}
+}
+
 type LedgerEntryExtensionV1 struct {
 	SponsoringID SponsorshipDescriptor
 	Ext          XdrAnon_LedgerEntryExtensionV1_Ext
@@ -701,6 +717,8 @@ type XdrAnon_LedgerEntry_Data struct {
 	//      ConfigSetting() *ConfigSettingEntry
 	//   TTL:
 	//      Ttl() *TTLEntry
+	//   ML_DSA_KEY:
+	//      MlDsaKey() *MlDsaKeyEntry
 	Type LedgerEntryType
 	_u   interface{}
 }
@@ -738,6 +756,8 @@ type LedgerKey struct {
 	//      ConfigSetting() *XdrAnon_LedgerKey_ConfigSetting
 	//   TTL:
 	//      Ttl() *XdrAnon_LedgerKey_Ttl
+	//   ML_DSA_KEY:
+	//      MlDsaKey() *XdrAnon_LedgerKey_MlDsaKey
 	Type LedgerEntryType
 	_u   interface{}
 }
@@ -777,6 +797,9 @@ type XdrAnon_LedgerKey_Ttl struct {
 	// Hash of the LedgerKey that is associated with this TTLEntry
 	KeyHash Hash
 }
+type XdrAnon_LedgerKey_MlDsaKey struct {
+	KeyID Hash
+}
 
 // list of all envelope types used in the application
 // those are prefixes used when building signatures for
@@ -797,6 +820,7 @@ const (
 	ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS EnvelopeType = 10
 	ENVELOPE_TYPE_TX_V2                              EnvelopeType = 11
 	ENVELOPE_TYPE_TX_FEE_BUMP_V2                     EnvelopeType = 12
+	ENVELOPE_TYPE_SCOPED_TX_SIGNATURE                EnvelopeType = 13
 )
 
 type BucketListType int32
@@ -1933,6 +1957,7 @@ const (
 	INVOKE_HOST_FUNCTION             OperationType = 24
 	EXTEND_FOOTPRINT_TTL             OperationType = 25
 	RESTORE_FOOTPRINT                OperationType = 26
+	REGISTER_ML_DSA_KEY              OperationType = 27
 )
 
 /*
@@ -2509,6 +2534,16 @@ type RestoreFootprintOp struct {
 	Ext ExtensionPoint
 }
 
+/*
+Registers an ML-DSA-65 public key in the ledger.
+
+	Threshold: med
+	Result: RegisterMlDsaKeyResult
+*/
+type RegisterMlDsaKeyOp struct {
+	PublicKey [1952]byte
+}
+
 /* An operation is the lowest unit of work that a transaction does */
 type Operation struct {
 	// sourceAccount is the account used to run the operation
@@ -2573,9 +2608,13 @@ type XdrAnon_Operation_Body struct {
 	//      ExtendFootprintTTLOp() *ExtendFootprintTTLOp
 	//   RESTORE_FOOTPRINT:
 	//      RestoreFootprintOp() *RestoreFootprintOp
+	//   REGISTER_ML_DSA_KEY:
+	//      RegisterMlDsaKeyOp() *RegisterMlDsaKeyOp
 	Type OperationType
 	_u   interface{}
 }
+
+type SignatureScope = [16]byte
 
 type HashIDPreimage struct {
 	// The union discriminant Type selects among the following arms:
@@ -2589,6 +2628,8 @@ type HashIDPreimage struct {
 	//      SorobanAuthorization() *XdrAnon_HashIDPreimage_SorobanAuthorization
 	//   ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 	//      SorobanAuthorizationWithAddress() *XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress
+	//   ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+	//      ScopedTxSignature() *XdrAnon_HashIDPreimage_ScopedTxSignature
 	Type EnvelopeType
 	_u   interface{}
 }
@@ -2620,6 +2661,11 @@ type XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress struct {
 	SignatureExpirationLedger Uint32
 	Address                   SCAddress
 	Invocation                SorobanAuthorizedInvocation
+}
+type XdrAnon_HashIDPreimage_ScopedTxSignature struct {
+	NetworkID Hash
+	TxHash    Hash
+	Scope     SignatureScope
 }
 
 type MemoType int32
@@ -2829,8 +2875,9 @@ type TransactionV1Envelope struct {
 type TransactionSignatureType int32
 
 const (
-	TX_SIGNATURE_LEGACY  TransactionSignatureType = 0
-	TX_SIGNATURE_ED25519 TransactionSignatureType = 1
+	TX_SIGNATURE_LEGACY    TransactionSignatureType = 0
+	TX_SIGNATURE_ED25519   TransactionSignatureType = 1
+	TX_SIGNATURE_ML_DSA_65 TransactionSignatureType = 2
 )
 
 type Ed25519KeyedSignature struct {
@@ -2839,12 +2886,21 @@ type Ed25519KeyedSignature struct {
 	Signature [64]byte
 }
 
+type MlDsa65Signature struct {
+	// SHA-256 of the signer's public key
+	KeyID     Hash
+	Scope     SignatureScope
+	Signature [3309]byte
+}
+
 type TransactionSignature struct {
 	// The union discriminant Type selects among the following arms:
 	//   TX_SIGNATURE_LEGACY:
 	//      Legacy() *DecoratedSignature
 	//   TX_SIGNATURE_ED25519:
 	//      Ed25519() *Ed25519KeyedSignature
+	//   TX_SIGNATURE_ML_DSA_65:
+	//      MlDsa65() *MlDsa65Signature
 	Type TransactionSignatureType
 	_u   interface{}
 }
@@ -3753,6 +3809,21 @@ type RestoreFootprintResult struct {
 	_u   interface{}
 }
 
+type RegisterMlDsaKeyResultCode int32
+
+const (
+	// codes considered as "success" for the operation
+	REGISTER_ML_DSA_KEY_SUCCESS RegisterMlDsaKeyResultCode = 0
+)
+
+type RegisterMlDsaKeyResult struct {
+	// The union discriminant Code selects among the following arms:
+	//   REGISTER_ML_DSA_KEY_SUCCESS:
+	//      void
+	Code RegisterMlDsaKeyResultCode
+	_u   interface{}
+}
+
 /* High level Operation Result */
 type OperationResultCode int32
 
@@ -3838,6 +3909,8 @@ type XdrAnon_OperationResult_Tr struct {
 	//      ExtendFootprintTTLResult() *ExtendFootprintTTLResult
 	//   RESTORE_FOOTPRINT:
 	//      RestoreFootprintResult() *RestoreFootprintResult
+	//   REGISTER_ML_DSA_KEY:
+	//      RegisterMlDsaKeyResult() *RegisterMlDsaKeyResult
 	Type OperationType
 	_u   interface{}
 }
@@ -3985,6 +4058,7 @@ const (
 	KEY_TYPE_PRE_AUTH_TX            CryptoKeyType = 1
 	KEY_TYPE_HASH_X                 CryptoKeyType = 2
 	KEY_TYPE_ED25519_SIGNED_PAYLOAD CryptoKeyType = 3
+	KEY_TYPE_ML_DSA_65              CryptoKeyType = 4
 	// MUXED enum values for supported type are derived from the enum values
 	// above by ORing them with 0x100
 	KEY_TYPE_MUXED_ED25519 CryptoKeyType = CryptoKeyType(0x100)
@@ -4003,6 +4077,7 @@ const (
 	SIGNER_KEY_TYPE_PRE_AUTH_TX            SignerKeyType = SignerKeyType(KEY_TYPE_PRE_AUTH_TX)
 	SIGNER_KEY_TYPE_HASH_X                 SignerKeyType = SignerKeyType(KEY_TYPE_HASH_X)
 	SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD SignerKeyType = SignerKeyType(KEY_TYPE_ED25519_SIGNED_PAYLOAD)
+	SIGNER_KEY_TYPE_ML_DSA_65              SignerKeyType = SignerKeyType(KEY_TYPE_ML_DSA_65)
 )
 
 type PublicKey struct {
@@ -4023,6 +4098,8 @@ type SignerKey struct {
 	//      HashX() *Uint256
 	//   SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD:
 	//      Ed25519SignedPayload() *XdrAnon_SignerKey_Ed25519SignedPayload
+	//   SIGNER_KEY_TYPE_ML_DSA_65:
+	//      MlDsa65() *Hash
 	Type SignerKeyType
 	_u   interface{}
 }
@@ -6213,6 +6290,7 @@ var _XdrNames_LedgerEntryType = map[int32]string{
 	int32(CONTRACT_CODE):     "CONTRACT_CODE",
 	int32(CONFIG_SETTING):    "CONFIG_SETTING",
 	int32(TTL):               "TTL",
+	int32(ML_DSA_KEY):        "ML_DSA_KEY",
 }
 var _XdrValues_LedgerEntryType = map[string]int32{
 	"ACCOUNT":           int32(ACCOUNT),
@@ -6225,6 +6303,7 @@ var _XdrValues_LedgerEntryType = map[string]int32{
 	"CONTRACT_CODE":     int32(CONTRACT_CODE),
 	"CONFIG_SETTING":    int32(CONFIG_SETTING),
 	"TTL":               int32(TTL),
+	"ML_DSA_KEY":        int32(ML_DSA_KEY),
 }
 
 func (LedgerEntryType) XdrEnumNames() map[int32]string {
@@ -8689,6 +8768,92 @@ func (v *TTLEntry) XdrRecurse(x XDR, name string) {
 }
 func XDR_TTLEntry(v *TTLEntry) *TTLEntry { return v }
 
+var _XdrTags_XdrAnon_MlDsaKeyEntry_Ext = map[int32]bool{
+	XdrToI32(0): true,
+}
+
+func (_ XdrAnon_MlDsaKeyEntry_Ext) XdrValidTags() map[int32]bool {
+	return _XdrTags_XdrAnon_MlDsaKeyEntry_Ext
+}
+func (u XdrAnon_MlDsaKeyEntry_Ext) XdrValid() bool {
+	switch u.V {
+	case 0:
+		return true
+	}
+	return false
+}
+func (u *XdrAnon_MlDsaKeyEntry_Ext) XdrUnionTag() XdrNum32 {
+	return XDR_int32(&u.V)
+}
+func (u *XdrAnon_MlDsaKeyEntry_Ext) XdrUnionTagName() string {
+	return "V"
+}
+func (u *XdrAnon_MlDsaKeyEntry_Ext) XdrUnionBody() XdrType {
+	switch u.V {
+	case 0:
+		return nil
+	}
+	return nil
+}
+func (u *XdrAnon_MlDsaKeyEntry_Ext) XdrUnionBodyName() string {
+	switch u.V {
+	case 0:
+		return ""
+	}
+	return ""
+}
+
+type XdrType_XdrAnon_MlDsaKeyEntry_Ext = *XdrAnon_MlDsaKeyEntry_Ext
+
+func (v *XdrAnon_MlDsaKeyEntry_Ext) XdrPointer() interface{}       { return v }
+func (XdrAnon_MlDsaKeyEntry_Ext) XdrTypeName() string              { return "XdrAnon_MlDsaKeyEntry_Ext" }
+func (v XdrAnon_MlDsaKeyEntry_Ext) XdrValue() interface{}          { return v }
+func (v *XdrAnon_MlDsaKeyEntry_Ext) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (u *XdrAnon_MlDsaKeyEntry_Ext) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	XDR_int32(&u.V).XdrMarshal(x, x.Sprintf("%sv", name))
+	switch u.V {
+	case 0:
+		return
+	}
+	XdrPanic("invalid V (%v) in XdrAnon_MlDsaKeyEntry_Ext", u.V)
+}
+func XDR_XdrAnon_MlDsaKeyEntry_Ext(v *XdrAnon_MlDsaKeyEntry_Ext) *XdrAnon_MlDsaKeyEntry_Ext { return v }
+
+type _XdrArray_1952_opaque [1952]byte
+
+func (v *_XdrArray_1952_opaque) GetByteSlice() []byte          { return v[:] }
+func (v *_XdrArray_1952_opaque) XdrTypeName() string           { return "opaque[]" }
+func (v *_XdrArray_1952_opaque) XdrValue() interface{}         { return v[:] }
+func (v *_XdrArray_1952_opaque) XdrPointer() interface{}       { return (*[1952]byte)(v) }
+func (v *_XdrArray_1952_opaque) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *_XdrArray_1952_opaque) String() string                { return fmt.Sprintf("%x", v[:]) }
+func (v *_XdrArray_1952_opaque) Scan(ss fmt.ScanState, c rune) error {
+	return XdrArrayOpaqueScan(v[:], ss, c)
+}
+func (_XdrArray_1952_opaque) XdrArraySize() uint32 {
+	const bound uint32 = 1952 // Force error if not const or doesn't fit
+	return bound
+}
+
+type XdrType_MlDsaKeyEntry = *MlDsaKeyEntry
+
+func (v *MlDsaKeyEntry) XdrPointer() interface{}       { return v }
+func (MlDsaKeyEntry) XdrTypeName() string              { return "MlDsaKeyEntry" }
+func (v MlDsaKeyEntry) XdrValue() interface{}          { return v }
+func (v *MlDsaKeyEntry) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *MlDsaKeyEntry) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%skeyID", name), XDR_Hash(&v.KeyID))
+	x.Marshal(x.Sprintf("%spublicKey", name), (*_XdrArray_1952_opaque)(&v.PublicKey))
+	x.Marshal(x.Sprintf("%sext", name), XDR_XdrAnon_MlDsaKeyEntry_Ext(&v.Ext))
+}
+func XDR_MlDsaKeyEntry(v *MlDsaKeyEntry) *MlDsaKeyEntry { return v }
+
 var _XdrTags_XdrAnon_LedgerEntryExtensionV1_Ext = map[int32]bool{
 	XdrToI32(0): true,
 }
@@ -8773,6 +8938,7 @@ var _XdrTags_XdrAnon_LedgerEntry_Data = map[int32]bool{
 	XdrToI32(CONTRACT_CODE):     true,
 	XdrToI32(CONFIG_SETTING):    true,
 	XdrToI32(TTL):               true,
+	XdrToI32(ML_DSA_KEY):        true,
 }
 
 func (_ XdrAnon_LedgerEntry_Data) XdrValidTags() map[int32]bool {
@@ -8928,9 +9094,24 @@ func (u *XdrAnon_LedgerEntry_Data) Ttl() *TTLEntry {
 		return nil
 	}
 }
+func (u *XdrAnon_LedgerEntry_Data) MlDsaKey() *MlDsaKeyEntry {
+	switch u.Type {
+	case ML_DSA_KEY:
+		if v, ok := u._u.(*MlDsaKeyEntry); ok {
+			return v
+		} else {
+			var zero MlDsaKeyEntry
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("XdrAnon_LedgerEntry_Data.MlDsaKey accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u XdrAnon_LedgerEntry_Data) XdrValid() bool {
 	switch u.Type {
-	case ACCOUNT, TRUSTLINE, OFFER, DATA, CLAIMABLE_BALANCE, LIQUIDITY_POOL, CONTRACT_DATA, CONTRACT_CODE, CONFIG_SETTING, TTL:
+	case ACCOUNT, TRUSTLINE, OFFER, DATA, CLAIMABLE_BALANCE, LIQUIDITY_POOL, CONTRACT_DATA, CONTRACT_CODE, CONFIG_SETTING, TTL, ML_DSA_KEY:
 		return true
 	}
 	return false
@@ -8963,6 +9144,8 @@ func (u *XdrAnon_LedgerEntry_Data) XdrUnionBody() XdrType {
 		return XDR_ConfigSettingEntry(u.ConfigSetting())
 	case TTL:
 		return XDR_TTLEntry(u.Ttl())
+	case ML_DSA_KEY:
+		return XDR_MlDsaKeyEntry(u.MlDsaKey())
 	}
 	return nil
 }
@@ -8988,6 +9171,8 @@ func (u *XdrAnon_LedgerEntry_Data) XdrUnionBodyName() string {
 		return "ConfigSetting"
 	case TTL:
 		return "Ttl"
+	case ML_DSA_KEY:
+		return "MlDsaKey"
 	}
 	return ""
 }
@@ -9033,6 +9218,9 @@ func (u *XdrAnon_LedgerEntry_Data) XdrRecurse(x XDR, name string) {
 		return
 	case TTL:
 		x.Marshal(x.Sprintf("%sttl", name), XDR_TTLEntry(u.Ttl()))
+		return
+	case ML_DSA_KEY:
+		x.Marshal(x.Sprintf("%smlDsaKey", name), XDR_MlDsaKeyEntry(u.MlDsaKey()))
 		return
 	}
 	XdrPanic("invalid Type (%v) in XdrAnon_LedgerEntry_Data", u.Type)
@@ -9291,6 +9479,22 @@ func (v *XdrAnon_LedgerKey_Ttl) XdrRecurse(x XDR, name string) {
 }
 func XDR_XdrAnon_LedgerKey_Ttl(v *XdrAnon_LedgerKey_Ttl) *XdrAnon_LedgerKey_Ttl { return v }
 
+type XdrType_XdrAnon_LedgerKey_MlDsaKey = *XdrAnon_LedgerKey_MlDsaKey
+
+func (v *XdrAnon_LedgerKey_MlDsaKey) XdrPointer() interface{}       { return v }
+func (XdrAnon_LedgerKey_MlDsaKey) XdrTypeName() string              { return "XdrAnon_LedgerKey_MlDsaKey" }
+func (v XdrAnon_LedgerKey_MlDsaKey) XdrValue() interface{}          { return v }
+func (v *XdrAnon_LedgerKey_MlDsaKey) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *XdrAnon_LedgerKey_MlDsaKey) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%skeyID", name), XDR_Hash(&v.KeyID))
+}
+func XDR_XdrAnon_LedgerKey_MlDsaKey(v *XdrAnon_LedgerKey_MlDsaKey) *XdrAnon_LedgerKey_MlDsaKey {
+	return v
+}
+
 var _XdrTags_LedgerKey = map[int32]bool{
 	XdrToI32(ACCOUNT):           true,
 	XdrToI32(TRUSTLINE):         true,
@@ -9302,6 +9506,7 @@ var _XdrTags_LedgerKey = map[int32]bool{
 	XdrToI32(CONTRACT_CODE):     true,
 	XdrToI32(CONFIG_SETTING):    true,
 	XdrToI32(TTL):               true,
+	XdrToI32(ML_DSA_KEY):        true,
 }
 
 func (_ LedgerKey) XdrValidTags() map[int32]bool {
@@ -9457,9 +9662,24 @@ func (u *LedgerKey) Ttl() *XdrAnon_LedgerKey_Ttl {
 		return nil
 	}
 }
+func (u *LedgerKey) MlDsaKey() *XdrAnon_LedgerKey_MlDsaKey {
+	switch u.Type {
+	case ML_DSA_KEY:
+		if v, ok := u._u.(*XdrAnon_LedgerKey_MlDsaKey); ok {
+			return v
+		} else {
+			var zero XdrAnon_LedgerKey_MlDsaKey
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("LedgerKey.MlDsaKey accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u LedgerKey) XdrValid() bool {
 	switch u.Type {
-	case ACCOUNT, TRUSTLINE, OFFER, DATA, CLAIMABLE_BALANCE, LIQUIDITY_POOL, CONTRACT_DATA, CONTRACT_CODE, CONFIG_SETTING, TTL:
+	case ACCOUNT, TRUSTLINE, OFFER, DATA, CLAIMABLE_BALANCE, LIQUIDITY_POOL, CONTRACT_DATA, CONTRACT_CODE, CONFIG_SETTING, TTL, ML_DSA_KEY:
 		return true
 	}
 	return false
@@ -9492,6 +9712,8 @@ func (u *LedgerKey) XdrUnionBody() XdrType {
 		return XDR_XdrAnon_LedgerKey_ConfigSetting(u.ConfigSetting())
 	case TTL:
 		return XDR_XdrAnon_LedgerKey_Ttl(u.Ttl())
+	case ML_DSA_KEY:
+		return XDR_XdrAnon_LedgerKey_MlDsaKey(u.MlDsaKey())
 	}
 	return nil
 }
@@ -9517,6 +9739,8 @@ func (u *LedgerKey) XdrUnionBodyName() string {
 		return "ConfigSetting"
 	case TTL:
 		return "Ttl"
+	case ML_DSA_KEY:
+		return "MlDsaKey"
 	}
 	return ""
 }
@@ -9563,6 +9787,9 @@ func (u *LedgerKey) XdrRecurse(x XDR, name string) {
 	case TTL:
 		x.Marshal(x.Sprintf("%sttl", name), XDR_XdrAnon_LedgerKey_Ttl(u.Ttl()))
 		return
+	case ML_DSA_KEY:
+		x.Marshal(x.Sprintf("%smlDsaKey", name), XDR_XdrAnon_LedgerKey_MlDsaKey(u.MlDsaKey()))
+		return
 	}
 	XdrPanic("invalid Type (%v) in LedgerKey", u.Type)
 }
@@ -9582,6 +9809,7 @@ var _XdrNames_EnvelopeType = map[int32]string{
 	int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS): "ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS",
 	int32(ENVELOPE_TYPE_TX_V2):                              "ENVELOPE_TYPE_TX_V2",
 	int32(ENVELOPE_TYPE_TX_FEE_BUMP_V2):                     "ENVELOPE_TYPE_TX_FEE_BUMP_V2",
+	int32(ENVELOPE_TYPE_SCOPED_TX_SIGNATURE):                "ENVELOPE_TYPE_SCOPED_TX_SIGNATURE",
 }
 var _XdrValues_EnvelopeType = map[string]int32{
 	"ENVELOPE_TYPE_TX_V0":                              int32(ENVELOPE_TYPE_TX_V0),
@@ -9597,6 +9825,7 @@ var _XdrValues_EnvelopeType = map[string]int32{
 	"ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS": int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS),
 	"ENVELOPE_TYPE_TX_V2":                              int32(ENVELOPE_TYPE_TX_V2),
 	"ENVELOPE_TYPE_TX_FEE_BUMP_V2":                     int32(ENVELOPE_TYPE_TX_FEE_BUMP_V2),
+	"ENVELOPE_TYPE_SCOPED_TX_SIGNATURE":                int32(ENVELOPE_TYPE_SCOPED_TX_SIGNATURE),
 }
 
 func (EnvelopeType) XdrEnumNames() map[int32]string {
@@ -16605,6 +16834,7 @@ var _XdrNames_OperationType = map[int32]string{
 	int32(INVOKE_HOST_FUNCTION):             "INVOKE_HOST_FUNCTION",
 	int32(EXTEND_FOOTPRINT_TTL):             "EXTEND_FOOTPRINT_TTL",
 	int32(RESTORE_FOOTPRINT):                "RESTORE_FOOTPRINT",
+	int32(REGISTER_ML_DSA_KEY):              "REGISTER_ML_DSA_KEY",
 }
 var _XdrValues_OperationType = map[string]int32{
 	"CREATE_ACCOUNT":                   int32(CREATE_ACCOUNT),
@@ -16634,6 +16864,7 @@ var _XdrValues_OperationType = map[string]int32{
 	"INVOKE_HOST_FUNCTION":             int32(INVOKE_HOST_FUNCTION),
 	"EXTEND_FOOTPRINT_TTL":             int32(EXTEND_FOOTPRINT_TTL),
 	"RESTORE_FOOTPRINT":                int32(RESTORE_FOOTPRINT),
+	"REGISTER_ML_DSA_KEY":              int32(REGISTER_ML_DSA_KEY),
 }
 
 func (OperationType) XdrEnumNames() map[int32]string {
@@ -18701,6 +18932,20 @@ func (v *RestoreFootprintOp) XdrRecurse(x XDR, name string) {
 }
 func XDR_RestoreFootprintOp(v *RestoreFootprintOp) *RestoreFootprintOp { return v }
 
+type XdrType_RegisterMlDsaKeyOp = *RegisterMlDsaKeyOp
+
+func (v *RegisterMlDsaKeyOp) XdrPointer() interface{}       { return v }
+func (RegisterMlDsaKeyOp) XdrTypeName() string              { return "RegisterMlDsaKeyOp" }
+func (v RegisterMlDsaKeyOp) XdrValue() interface{}          { return v }
+func (v *RegisterMlDsaKeyOp) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *RegisterMlDsaKeyOp) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%spublicKey", name), (*_XdrArray_1952_opaque)(&v.PublicKey))
+}
+func XDR_RegisterMlDsaKeyOp(v *RegisterMlDsaKeyOp) *RegisterMlDsaKeyOp { return v }
+
 var _XdrTags_XdrAnon_Operation_Body = map[int32]bool{
 	XdrToI32(CREATE_ACCOUNT):                   true,
 	XdrToI32(PAYMENT):                          true,
@@ -18729,6 +18974,7 @@ var _XdrTags_XdrAnon_Operation_Body = map[int32]bool{
 	XdrToI32(INVOKE_HOST_FUNCTION):             true,
 	XdrToI32(EXTEND_FOOTPRINT_TTL):             true,
 	XdrToI32(RESTORE_FOOTPRINT):                true,
+	XdrToI32(REGISTER_ML_DSA_KEY):              true,
 }
 
 func (_ XdrAnon_Operation_Body) XdrValidTags() map[int32]bool {
@@ -19109,9 +19355,24 @@ func (u *XdrAnon_Operation_Body) RestoreFootprintOp() *RestoreFootprintOp {
 		return nil
 	}
 }
+func (u *XdrAnon_Operation_Body) RegisterMlDsaKeyOp() *RegisterMlDsaKeyOp {
+	switch u.Type {
+	case REGISTER_ML_DSA_KEY:
+		if v, ok := u._u.(*RegisterMlDsaKeyOp); ok {
+			return v
+		} else {
+			var zero RegisterMlDsaKeyOp
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("XdrAnon_Operation_Body.RegisterMlDsaKeyOp accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u XdrAnon_Operation_Body) XdrValid() bool {
 	switch u.Type {
-	case CREATE_ACCOUNT, PAYMENT, PATH_PAYMENT_STRICT_RECEIVE, MANAGE_SELL_OFFER, CREATE_PASSIVE_SELL_OFFER, SET_OPTIONS, CHANGE_TRUST, ALLOW_TRUST, ACCOUNT_MERGE, INFLATION, MANAGE_DATA, BUMP_SEQUENCE, MANAGE_BUY_OFFER, PATH_PAYMENT_STRICT_SEND, CREATE_CLAIMABLE_BALANCE, CLAIM_CLAIMABLE_BALANCE, BEGIN_SPONSORING_FUTURE_RESERVES, END_SPONSORING_FUTURE_RESERVES, REVOKE_SPONSORSHIP, CLAWBACK, CLAWBACK_CLAIMABLE_BALANCE, SET_TRUST_LINE_FLAGS, LIQUIDITY_POOL_DEPOSIT, LIQUIDITY_POOL_WITHDRAW, INVOKE_HOST_FUNCTION, EXTEND_FOOTPRINT_TTL, RESTORE_FOOTPRINT:
+	case CREATE_ACCOUNT, PAYMENT, PATH_PAYMENT_STRICT_RECEIVE, MANAGE_SELL_OFFER, CREATE_PASSIVE_SELL_OFFER, SET_OPTIONS, CHANGE_TRUST, ALLOW_TRUST, ACCOUNT_MERGE, INFLATION, MANAGE_DATA, BUMP_SEQUENCE, MANAGE_BUY_OFFER, PATH_PAYMENT_STRICT_SEND, CREATE_CLAIMABLE_BALANCE, CLAIM_CLAIMABLE_BALANCE, BEGIN_SPONSORING_FUTURE_RESERVES, END_SPONSORING_FUTURE_RESERVES, REVOKE_SPONSORSHIP, CLAWBACK, CLAWBACK_CLAIMABLE_BALANCE, SET_TRUST_LINE_FLAGS, LIQUIDITY_POOL_DEPOSIT, LIQUIDITY_POOL_WITHDRAW, INVOKE_HOST_FUNCTION, EXTEND_FOOTPRINT_TTL, RESTORE_FOOTPRINT, REGISTER_ML_DSA_KEY:
 		return true
 	}
 	return false
@@ -19178,6 +19439,8 @@ func (u *XdrAnon_Operation_Body) XdrUnionBody() XdrType {
 		return XDR_ExtendFootprintTTLOp(u.ExtendFootprintTTLOp())
 	case RESTORE_FOOTPRINT:
 		return XDR_RestoreFootprintOp(u.RestoreFootprintOp())
+	case REGISTER_ML_DSA_KEY:
+		return XDR_RegisterMlDsaKeyOp(u.RegisterMlDsaKeyOp())
 	}
 	return nil
 }
@@ -19237,6 +19500,8 @@ func (u *XdrAnon_Operation_Body) XdrUnionBodyName() string {
 		return "ExtendFootprintTTLOp"
 	case RESTORE_FOOTPRINT:
 		return "RestoreFootprintOp"
+	case REGISTER_ML_DSA_KEY:
+		return "RegisterMlDsaKeyOp"
 	}
 	return ""
 }
@@ -19332,6 +19597,9 @@ func (u *XdrAnon_Operation_Body) XdrRecurse(x XDR, name string) {
 	case RESTORE_FOOTPRINT:
 		x.Marshal(x.Sprintf("%srestoreFootprintOp", name), XDR_RestoreFootprintOp(u.RestoreFootprintOp()))
 		return
+	case REGISTER_ML_DSA_KEY:
+		x.Marshal(x.Sprintf("%sregisterMlDsaKeyOp", name), XDR_RegisterMlDsaKeyOp(u.RegisterMlDsaKeyOp()))
+		return
 	}
 	XdrPanic("invalid Type (%v) in XdrAnon_Operation_Body", u.Type)
 }
@@ -19424,6 +19692,16 @@ func (v *Operation) XdrRecurse(x XDR, name string) {
 	x.Marshal(x.Sprintf("%sbody", name), XDR_XdrAnon_Operation_Body(&v.Body))
 }
 func XDR_Operation(v *Operation) *Operation { return v }
+
+type XdrType_SignatureScope struct {
+	*_XdrArray_16_opaque
+}
+
+func XDR_SignatureScope(v *SignatureScope) XdrType_SignatureScope {
+	return XdrType_SignatureScope{(*_XdrArray_16_opaque)(v)}
+}
+func (XdrType_SignatureScope) XdrTypeName() string  { return "SignatureScope" }
+func (v XdrType_SignatureScope) XdrUnwrap() XdrType { return v._XdrArray_16_opaque }
 
 type XdrType_XdrAnon_HashIDPreimage_OperationID = *XdrAnon_HashIDPreimage_OperationID
 
@@ -19531,12 +19809,33 @@ func XDR_XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress(v *XdrAnon_HashI
 	return v
 }
 
+type XdrType_XdrAnon_HashIDPreimage_ScopedTxSignature = *XdrAnon_HashIDPreimage_ScopedTxSignature
+
+func (v *XdrAnon_HashIDPreimage_ScopedTxSignature) XdrPointer() interface{} { return v }
+func (XdrAnon_HashIDPreimage_ScopedTxSignature) XdrTypeName() string {
+	return "XdrAnon_HashIDPreimage_ScopedTxSignature"
+}
+func (v XdrAnon_HashIDPreimage_ScopedTxSignature) XdrValue() interface{}          { return v }
+func (v *XdrAnon_HashIDPreimage_ScopedTxSignature) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *XdrAnon_HashIDPreimage_ScopedTxSignature) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%snetworkID", name), XDR_Hash(&v.NetworkID))
+	x.Marshal(x.Sprintf("%stxHash", name), XDR_Hash(&v.TxHash))
+	x.Marshal(x.Sprintf("%sscope", name), XDR_SignatureScope(&v.Scope))
+}
+func XDR_XdrAnon_HashIDPreimage_ScopedTxSignature(v *XdrAnon_HashIDPreimage_ScopedTxSignature) *XdrAnon_HashIDPreimage_ScopedTxSignature {
+	return v
+}
+
 var _XdrTags_HashIDPreimage = map[int32]bool{
 	XdrToI32(ENVELOPE_TYPE_OP_ID):                              true,
 	XdrToI32(ENVELOPE_TYPE_POOL_REVOKE_OP_ID):                  true,
 	XdrToI32(ENVELOPE_TYPE_CONTRACT_ID):                        true,
 	XdrToI32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION):              true,
 	XdrToI32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS): true,
+	XdrToI32(ENVELOPE_TYPE_SCOPED_TX_SIGNATURE):                true,
 }
 
 func (_ HashIDPreimage) XdrValidTags() map[int32]bool {
@@ -19617,9 +19916,24 @@ func (u *HashIDPreimage) SorobanAuthorizationWithAddress() *XdrAnon_HashIDPreima
 		return nil
 	}
 }
+func (u *HashIDPreimage) ScopedTxSignature() *XdrAnon_HashIDPreimage_ScopedTxSignature {
+	switch u.Type {
+	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+		if v, ok := u._u.(*XdrAnon_HashIDPreimage_ScopedTxSignature); ok {
+			return v
+		} else {
+			var zero XdrAnon_HashIDPreimage_ScopedTxSignature
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("HashIDPreimage.ScopedTxSignature accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u HashIDPreimage) XdrValid() bool {
 	switch u.Type {
-	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
+	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS, ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
 		return true
 	}
 	return false
@@ -19642,6 +19956,8 @@ func (u *HashIDPreimage) XdrUnionBody() XdrType {
 		return XDR_XdrAnon_HashIDPreimage_SorobanAuthorization(u.SorobanAuthorization())
 	case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		return XDR_XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress(u.SorobanAuthorizationWithAddress())
+	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+		return XDR_XdrAnon_HashIDPreimage_ScopedTxSignature(u.ScopedTxSignature())
 	}
 	return nil
 }
@@ -19657,6 +19973,8 @@ func (u *HashIDPreimage) XdrUnionBodyName() string {
 		return "SorobanAuthorization"
 	case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		return "SorobanAuthorizationWithAddress"
+	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+		return "ScopedTxSignature"
 	}
 	return ""
 }
@@ -19688,13 +20006,16 @@ func (u *HashIDPreimage) XdrRecurse(x XDR, name string) {
 	case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		x.Marshal(x.Sprintf("%ssorobanAuthorizationWithAddress", name), XDR_XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress(u.SorobanAuthorizationWithAddress()))
 		return
+	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+		x.Marshal(x.Sprintf("%sscopedTxSignature", name), XDR_XdrAnon_HashIDPreimage_ScopedTxSignature(u.ScopedTxSignature()))
+		return
 	}
 	XdrPanic("invalid Type (%v) in HashIDPreimage", u.Type)
 }
 func (v *HashIDPreimage) XdrInitialize() {
 	var zero EnvelopeType
 	switch zero {
-	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
+	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS, ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
 	default:
 		if v.Type == zero {
 			v.Type = ENVELOPE_TYPE_OP_ID
@@ -20892,12 +21213,14 @@ func (v *TransactionV1Envelope) XdrRecurse(x XDR, name string) {
 func XDR_TransactionV1Envelope(v *TransactionV1Envelope) *TransactionV1Envelope { return v }
 
 var _XdrNames_TransactionSignatureType = map[int32]string{
-	int32(TX_SIGNATURE_LEGACY):  "TX_SIGNATURE_LEGACY",
-	int32(TX_SIGNATURE_ED25519): "TX_SIGNATURE_ED25519",
+	int32(TX_SIGNATURE_LEGACY):    "TX_SIGNATURE_LEGACY",
+	int32(TX_SIGNATURE_ED25519):   "TX_SIGNATURE_ED25519",
+	int32(TX_SIGNATURE_ML_DSA_65): "TX_SIGNATURE_ML_DSA_65",
 }
 var _XdrValues_TransactionSignatureType = map[string]int32{
-	"TX_SIGNATURE_LEGACY":  int32(TX_SIGNATURE_LEGACY),
-	"TX_SIGNATURE_ED25519": int32(TX_SIGNATURE_ED25519),
+	"TX_SIGNATURE_LEGACY":    int32(TX_SIGNATURE_LEGACY),
+	"TX_SIGNATURE_ED25519":   int32(TX_SIGNATURE_ED25519),
+	"TX_SIGNATURE_ML_DSA_65": int32(TX_SIGNATURE_ML_DSA_65),
 }
 
 func (TransactionSignatureType) XdrEnumNames() map[int32]string {
@@ -20967,9 +21290,42 @@ func (v *Ed25519KeyedSignature) XdrRecurse(x XDR, name string) {
 }
 func XDR_Ed25519KeyedSignature(v *Ed25519KeyedSignature) *Ed25519KeyedSignature { return v }
 
+type _XdrArray_3309_opaque [3309]byte
+
+func (v *_XdrArray_3309_opaque) GetByteSlice() []byte          { return v[:] }
+func (v *_XdrArray_3309_opaque) XdrTypeName() string           { return "opaque[]" }
+func (v *_XdrArray_3309_opaque) XdrValue() interface{}         { return v[:] }
+func (v *_XdrArray_3309_opaque) XdrPointer() interface{}       { return (*[3309]byte)(v) }
+func (v *_XdrArray_3309_opaque) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *_XdrArray_3309_opaque) String() string                { return fmt.Sprintf("%x", v[:]) }
+func (v *_XdrArray_3309_opaque) Scan(ss fmt.ScanState, c rune) error {
+	return XdrArrayOpaqueScan(v[:], ss, c)
+}
+func (_XdrArray_3309_opaque) XdrArraySize() uint32 {
+	const bound uint32 = 3309 // Force error if not const or doesn't fit
+	return bound
+}
+
+type XdrType_MlDsa65Signature = *MlDsa65Signature
+
+func (v *MlDsa65Signature) XdrPointer() interface{}       { return v }
+func (MlDsa65Signature) XdrTypeName() string              { return "MlDsa65Signature" }
+func (v MlDsa65Signature) XdrValue() interface{}          { return v }
+func (v *MlDsa65Signature) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *MlDsa65Signature) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%skeyID", name), XDR_Hash(&v.KeyID))
+	x.Marshal(x.Sprintf("%sscope", name), XDR_SignatureScope(&v.Scope))
+	x.Marshal(x.Sprintf("%ssignature", name), (*_XdrArray_3309_opaque)(&v.Signature))
+}
+func XDR_MlDsa65Signature(v *MlDsa65Signature) *MlDsa65Signature { return v }
+
 var _XdrTags_TransactionSignature = map[int32]bool{
-	XdrToI32(TX_SIGNATURE_LEGACY):  true,
-	XdrToI32(TX_SIGNATURE_ED25519): true,
+	XdrToI32(TX_SIGNATURE_LEGACY):    true,
+	XdrToI32(TX_SIGNATURE_ED25519):   true,
+	XdrToI32(TX_SIGNATURE_ML_DSA_65): true,
 }
 
 func (_ TransactionSignature) XdrValidTags() map[int32]bool {
@@ -21005,9 +21361,24 @@ func (u *TransactionSignature) Ed25519() *Ed25519KeyedSignature {
 		return nil
 	}
 }
+func (u *TransactionSignature) MlDsa65() *MlDsa65Signature {
+	switch u.Type {
+	case TX_SIGNATURE_ML_DSA_65:
+		if v, ok := u._u.(*MlDsa65Signature); ok {
+			return v
+		} else {
+			var zero MlDsa65Signature
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("TransactionSignature.MlDsa65 accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u TransactionSignature) XdrValid() bool {
 	switch u.Type {
-	case TX_SIGNATURE_LEGACY, TX_SIGNATURE_ED25519:
+	case TX_SIGNATURE_LEGACY, TX_SIGNATURE_ED25519, TX_SIGNATURE_ML_DSA_65:
 		return true
 	}
 	return false
@@ -21024,6 +21395,8 @@ func (u *TransactionSignature) XdrUnionBody() XdrType {
 		return XDR_DecoratedSignature(u.Legacy())
 	case TX_SIGNATURE_ED25519:
 		return XDR_Ed25519KeyedSignature(u.Ed25519())
+	case TX_SIGNATURE_ML_DSA_65:
+		return XDR_MlDsa65Signature(u.MlDsa65())
 	}
 	return nil
 }
@@ -21033,6 +21406,8 @@ func (u *TransactionSignature) XdrUnionBodyName() string {
 		return "Legacy"
 	case TX_SIGNATURE_ED25519:
 		return "Ed25519"
+	case TX_SIGNATURE_ML_DSA_65:
+		return "MlDsa65"
 	}
 	return ""
 }
@@ -21054,6 +21429,9 @@ func (u *TransactionSignature) XdrRecurse(x XDR, name string) {
 		return
 	case TX_SIGNATURE_ED25519:
 		x.Marshal(x.Sprintf("%sed25519", name), XDR_Ed25519KeyedSignature(u.Ed25519()))
+		return
+	case TX_SIGNATURE_ML_DSA_65:
+		x.Marshal(x.Sprintf("%smlDsa65", name), XDR_MlDsa65Signature(u.MlDsa65()))
 		return
 	}
 	XdrPanic("invalid Type (%v) in TransactionSignature", u.Type)
@@ -25903,6 +26281,113 @@ func (u *RestoreFootprintResult) XdrRecurse(x XDR, name string) {
 }
 func XDR_RestoreFootprintResult(v *RestoreFootprintResult) *RestoreFootprintResult { return v }
 
+var _XdrNames_RegisterMlDsaKeyResultCode = map[int32]string{
+	int32(REGISTER_ML_DSA_KEY_SUCCESS): "REGISTER_ML_DSA_KEY_SUCCESS",
+}
+var _XdrValues_RegisterMlDsaKeyResultCode = map[string]int32{
+	"REGISTER_ML_DSA_KEY_SUCCESS": int32(REGISTER_ML_DSA_KEY_SUCCESS),
+}
+
+func (RegisterMlDsaKeyResultCode) XdrEnumNames() map[int32]string {
+	return _XdrNames_RegisterMlDsaKeyResultCode
+}
+func (v RegisterMlDsaKeyResultCode) String() string {
+	if s, ok := _XdrNames_RegisterMlDsaKeyResultCode[int32(v)]; ok {
+		return s
+	}
+	return fmt.Sprintf("RegisterMlDsaKeyResultCode#%d", v)
+}
+func (v *RegisterMlDsaKeyResultCode) Scan(ss fmt.ScanState, _ rune) error {
+	if tok, err := ss.Token(true, XdrSymChar); err != nil {
+		return err
+	} else {
+		stok := string(tok)
+		if val, ok := _XdrValues_RegisterMlDsaKeyResultCode[stok]; ok {
+			*v = RegisterMlDsaKeyResultCode(val)
+			return nil
+		} else if stok == "RegisterMlDsaKeyResultCode" {
+			if n, err := fmt.Fscanf(ss, "#%d", (*int32)(v)); n == 1 && err == nil {
+				return nil
+			}
+		}
+		return XdrError(fmt.Sprintf("%s is not a valid RegisterMlDsaKeyResultCode.", stok))
+	}
+}
+func (v RegisterMlDsaKeyResultCode) GetU32() uint32                 { return uint32(v) }
+func (v *RegisterMlDsaKeyResultCode) SetU32(n uint32)               { *v = RegisterMlDsaKeyResultCode(n) }
+func (v *RegisterMlDsaKeyResultCode) XdrPointer() interface{}       { return v }
+func (RegisterMlDsaKeyResultCode) XdrTypeName() string              { return "RegisterMlDsaKeyResultCode" }
+func (v RegisterMlDsaKeyResultCode) XdrValue() interface{}          { return v }
+func (v *RegisterMlDsaKeyResultCode) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+
+type XdrType_RegisterMlDsaKeyResultCode = *RegisterMlDsaKeyResultCode
+
+func XDR_RegisterMlDsaKeyResultCode(v *RegisterMlDsaKeyResultCode) *RegisterMlDsaKeyResultCode {
+	return v
+}
+
+var _XdrComments_RegisterMlDsaKeyResultCode = map[int32]string{
+	int32(REGISTER_ML_DSA_KEY_SUCCESS): "codes considered as \"success\" for the operation",
+}
+
+func (e RegisterMlDsaKeyResultCode) XdrEnumComments() map[int32]string {
+	return _XdrComments_RegisterMlDsaKeyResultCode
+}
+
+var _XdrTags_RegisterMlDsaKeyResult = map[int32]bool{
+	XdrToI32(REGISTER_ML_DSA_KEY_SUCCESS): true,
+}
+
+func (_ RegisterMlDsaKeyResult) XdrValidTags() map[int32]bool {
+	return _XdrTags_RegisterMlDsaKeyResult
+}
+func (u RegisterMlDsaKeyResult) XdrValid() bool {
+	switch u.Code {
+	case REGISTER_ML_DSA_KEY_SUCCESS:
+		return true
+	}
+	return false
+}
+func (u *RegisterMlDsaKeyResult) XdrUnionTag() XdrNum32 {
+	return XDR_RegisterMlDsaKeyResultCode(&u.Code)
+}
+func (u *RegisterMlDsaKeyResult) XdrUnionTagName() string {
+	return "Code"
+}
+func (u *RegisterMlDsaKeyResult) XdrUnionBody() XdrType {
+	switch u.Code {
+	case REGISTER_ML_DSA_KEY_SUCCESS:
+		return nil
+	}
+	return nil
+}
+func (u *RegisterMlDsaKeyResult) XdrUnionBodyName() string {
+	switch u.Code {
+	case REGISTER_ML_DSA_KEY_SUCCESS:
+		return ""
+	}
+	return ""
+}
+
+type XdrType_RegisterMlDsaKeyResult = *RegisterMlDsaKeyResult
+
+func (v *RegisterMlDsaKeyResult) XdrPointer() interface{}       { return v }
+func (RegisterMlDsaKeyResult) XdrTypeName() string              { return "RegisterMlDsaKeyResult" }
+func (v RegisterMlDsaKeyResult) XdrValue() interface{}          { return v }
+func (v *RegisterMlDsaKeyResult) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (u *RegisterMlDsaKeyResult) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	XDR_RegisterMlDsaKeyResultCode(&u.Code).XdrMarshal(x, x.Sprintf("%scode", name))
+	switch u.Code {
+	case REGISTER_ML_DSA_KEY_SUCCESS:
+		return
+	}
+	XdrPanic("invalid Code (%v) in RegisterMlDsaKeyResult", u.Code)
+}
+func XDR_RegisterMlDsaKeyResult(v *RegisterMlDsaKeyResult) *RegisterMlDsaKeyResult { return v }
+
 var _XdrNames_OperationResultCode = map[int32]string{
 	int32(OpINNER):               "opINNER",
 	int32(OpBAD_AUTH):            "opBAD_AUTH",
@@ -26000,6 +26485,7 @@ var _XdrTags_XdrAnon_OperationResult_Tr = map[int32]bool{
 	XdrToI32(INVOKE_HOST_FUNCTION):             true,
 	XdrToI32(EXTEND_FOOTPRINT_TTL):             true,
 	XdrToI32(RESTORE_FOOTPRINT):                true,
+	XdrToI32(REGISTER_ML_DSA_KEY):              true,
 }
 
 func (_ XdrAnon_OperationResult_Tr) XdrValidTags() map[int32]bool {
@@ -26410,9 +26896,24 @@ func (u *XdrAnon_OperationResult_Tr) RestoreFootprintResult() *RestoreFootprintR
 		return nil
 	}
 }
+func (u *XdrAnon_OperationResult_Tr) RegisterMlDsaKeyResult() *RegisterMlDsaKeyResult {
+	switch u.Type {
+	case REGISTER_ML_DSA_KEY:
+		if v, ok := u._u.(*RegisterMlDsaKeyResult); ok {
+			return v
+		} else {
+			var zero RegisterMlDsaKeyResult
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("XdrAnon_OperationResult_Tr.RegisterMlDsaKeyResult accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u XdrAnon_OperationResult_Tr) XdrValid() bool {
 	switch u.Type {
-	case CREATE_ACCOUNT, PAYMENT, PATH_PAYMENT_STRICT_RECEIVE, MANAGE_SELL_OFFER, CREATE_PASSIVE_SELL_OFFER, SET_OPTIONS, CHANGE_TRUST, ALLOW_TRUST, ACCOUNT_MERGE, INFLATION, MANAGE_DATA, BUMP_SEQUENCE, MANAGE_BUY_OFFER, PATH_PAYMENT_STRICT_SEND, CREATE_CLAIMABLE_BALANCE, CLAIM_CLAIMABLE_BALANCE, BEGIN_SPONSORING_FUTURE_RESERVES, END_SPONSORING_FUTURE_RESERVES, REVOKE_SPONSORSHIP, CLAWBACK, CLAWBACK_CLAIMABLE_BALANCE, SET_TRUST_LINE_FLAGS, LIQUIDITY_POOL_DEPOSIT, LIQUIDITY_POOL_WITHDRAW, INVOKE_HOST_FUNCTION, EXTEND_FOOTPRINT_TTL, RESTORE_FOOTPRINT:
+	case CREATE_ACCOUNT, PAYMENT, PATH_PAYMENT_STRICT_RECEIVE, MANAGE_SELL_OFFER, CREATE_PASSIVE_SELL_OFFER, SET_OPTIONS, CHANGE_TRUST, ALLOW_TRUST, ACCOUNT_MERGE, INFLATION, MANAGE_DATA, BUMP_SEQUENCE, MANAGE_BUY_OFFER, PATH_PAYMENT_STRICT_SEND, CREATE_CLAIMABLE_BALANCE, CLAIM_CLAIMABLE_BALANCE, BEGIN_SPONSORING_FUTURE_RESERVES, END_SPONSORING_FUTURE_RESERVES, REVOKE_SPONSORSHIP, CLAWBACK, CLAWBACK_CLAIMABLE_BALANCE, SET_TRUST_LINE_FLAGS, LIQUIDITY_POOL_DEPOSIT, LIQUIDITY_POOL_WITHDRAW, INVOKE_HOST_FUNCTION, EXTEND_FOOTPRINT_TTL, RESTORE_FOOTPRINT, REGISTER_ML_DSA_KEY:
 		return true
 	}
 	return false
@@ -26479,6 +26980,8 @@ func (u *XdrAnon_OperationResult_Tr) XdrUnionBody() XdrType {
 		return XDR_ExtendFootprintTTLResult(u.ExtendFootprintTTLResult())
 	case RESTORE_FOOTPRINT:
 		return XDR_RestoreFootprintResult(u.RestoreFootprintResult())
+	case REGISTER_ML_DSA_KEY:
+		return XDR_RegisterMlDsaKeyResult(u.RegisterMlDsaKeyResult())
 	}
 	return nil
 }
@@ -26538,6 +27041,8 @@ func (u *XdrAnon_OperationResult_Tr) XdrUnionBodyName() string {
 		return "ExtendFootprintTTLResult"
 	case RESTORE_FOOTPRINT:
 		return "RestoreFootprintResult"
+	case REGISTER_ML_DSA_KEY:
+		return "RegisterMlDsaKeyResult"
 	}
 	return ""
 }
@@ -26634,6 +27139,9 @@ func (u *XdrAnon_OperationResult_Tr) XdrRecurse(x XDR, name string) {
 		return
 	case RESTORE_FOOTPRINT:
 		x.Marshal(x.Sprintf("%srestoreFootprintResult", name), XDR_RestoreFootprintResult(u.RestoreFootprintResult()))
+		return
+	case REGISTER_ML_DSA_KEY:
+		x.Marshal(x.Sprintf("%sregisterMlDsaKeyResult", name), XDR_RegisterMlDsaKeyResult(u.RegisterMlDsaKeyResult()))
 		return
 	}
 	XdrPanic("invalid Type (%v) in XdrAnon_OperationResult_Tr", u.Type)
@@ -27435,6 +27943,7 @@ var _XdrNames_CryptoKeyType = map[int32]string{
 	int32(KEY_TYPE_PRE_AUTH_TX):            "KEY_TYPE_PRE_AUTH_TX",
 	int32(KEY_TYPE_HASH_X):                 "KEY_TYPE_HASH_X",
 	int32(KEY_TYPE_ED25519_SIGNED_PAYLOAD): "KEY_TYPE_ED25519_SIGNED_PAYLOAD",
+	int32(KEY_TYPE_ML_DSA_65):              "KEY_TYPE_ML_DSA_65",
 	int32(KEY_TYPE_MUXED_ED25519):          "KEY_TYPE_MUXED_ED25519",
 }
 var _XdrValues_CryptoKeyType = map[string]int32{
@@ -27442,6 +27951,7 @@ var _XdrValues_CryptoKeyType = map[string]int32{
 	"KEY_TYPE_PRE_AUTH_TX":            int32(KEY_TYPE_PRE_AUTH_TX),
 	"KEY_TYPE_HASH_X":                 int32(KEY_TYPE_HASH_X),
 	"KEY_TYPE_ED25519_SIGNED_PAYLOAD": int32(KEY_TYPE_ED25519_SIGNED_PAYLOAD),
+	"KEY_TYPE_ML_DSA_65":              int32(KEY_TYPE_ML_DSA_65),
 	"KEY_TYPE_MUXED_ED25519":          int32(KEY_TYPE_MUXED_ED25519),
 }
 
@@ -27537,12 +28047,14 @@ var _XdrNames_SignerKeyType = map[int32]string{
 	int32(SIGNER_KEY_TYPE_PRE_AUTH_TX):            "SIGNER_KEY_TYPE_PRE_AUTH_TX",
 	int32(SIGNER_KEY_TYPE_HASH_X):                 "SIGNER_KEY_TYPE_HASH_X",
 	int32(SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD): "SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD",
+	int32(SIGNER_KEY_TYPE_ML_DSA_65):              "SIGNER_KEY_TYPE_ML_DSA_65",
 }
 var _XdrValues_SignerKeyType = map[string]int32{
 	"SIGNER_KEY_TYPE_ED25519":                int32(SIGNER_KEY_TYPE_ED25519),
 	"SIGNER_KEY_TYPE_PRE_AUTH_TX":            int32(SIGNER_KEY_TYPE_PRE_AUTH_TX),
 	"SIGNER_KEY_TYPE_HASH_X":                 int32(SIGNER_KEY_TYPE_HASH_X),
 	"SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD": int32(SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD),
+	"SIGNER_KEY_TYPE_ML_DSA_65":              int32(SIGNER_KEY_TYPE_ML_DSA_65),
 }
 
 func (SignerKeyType) XdrEnumNames() map[int32]string {
@@ -27675,6 +28187,7 @@ var _XdrTags_SignerKey = map[int32]bool{
 	XdrToI32(SIGNER_KEY_TYPE_PRE_AUTH_TX):            true,
 	XdrToI32(SIGNER_KEY_TYPE_HASH_X):                 true,
 	XdrToI32(SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD): true,
+	XdrToI32(SIGNER_KEY_TYPE_ML_DSA_65):              true,
 }
 
 func (_ SignerKey) XdrValidTags() map[int32]bool {
@@ -27744,9 +28257,26 @@ func (u *SignerKey) Ed25519SignedPayload() *XdrAnon_SignerKey_Ed25519SignedPaylo
 		return nil
 	}
 }
+
+/* SHA-256 hash of the 1,952-byte ML-DSA-65 public key */
+func (u *SignerKey) MlDsa65() *Hash {
+	switch u.Type {
+	case SIGNER_KEY_TYPE_ML_DSA_65:
+		if v, ok := u._u.(*Hash); ok {
+			return v
+		} else {
+			var zero Hash
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("SignerKey.MlDsa65 accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u SignerKey) XdrValid() bool {
 	switch u.Type {
-	case SIGNER_KEY_TYPE_ED25519, SIGNER_KEY_TYPE_PRE_AUTH_TX, SIGNER_KEY_TYPE_HASH_X, SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD:
+	case SIGNER_KEY_TYPE_ED25519, SIGNER_KEY_TYPE_PRE_AUTH_TX, SIGNER_KEY_TYPE_HASH_X, SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD, SIGNER_KEY_TYPE_ML_DSA_65:
 		return true
 	}
 	return false
@@ -27767,6 +28297,8 @@ func (u *SignerKey) XdrUnionBody() XdrType {
 		return XDR_Uint256(u.HashX())
 	case SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD:
 		return XDR_XdrAnon_SignerKey_Ed25519SignedPayload(u.Ed25519SignedPayload())
+	case SIGNER_KEY_TYPE_ML_DSA_65:
+		return XDR_Hash(u.MlDsa65())
 	}
 	return nil
 }
@@ -27780,6 +28312,8 @@ func (u *SignerKey) XdrUnionBodyName() string {
 		return "HashX"
 	case SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD:
 		return "Ed25519SignedPayload"
+	case SIGNER_KEY_TYPE_ML_DSA_65:
+		return "MlDsa65"
 	}
 	return ""
 }
@@ -27807,6 +28341,9 @@ func (u *SignerKey) XdrRecurse(x XDR, name string) {
 		return
 	case SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD:
 		x.Marshal(x.Sprintf("%sed25519SignedPayload", name), XDR_XdrAnon_SignerKey_Ed25519SignedPayload(u.Ed25519SignedPayload()))
+		return
+	case SIGNER_KEY_TYPE_ML_DSA_65:
+		x.Marshal(x.Sprintf("%smlDsa65", name), XDR_Hash(u.MlDsa65()))
 		return
 	}
 	XdrPanic("invalid Type (%v) in SignerKey", u.Type)
