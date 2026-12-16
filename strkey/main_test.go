@@ -170,3 +170,23 @@ func TestIsValidEd25519SecretSeed(t *testing.T) {
 	isValid = IsValidEd25519SecretSeed(invalidKey)
 	assert.False(t, isValid)
 }
+
+func TestMlDsa65(t *testing.T) {
+	payload := make([]byte, 32)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	const want = "RAAACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7GJ2"
+
+	got, err := Encode(VersionByteMlDsa65, payload)
+	assert.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	decoded, err := Decode(VersionByteMlDsa65, want)
+	assert.NoError(t, err)
+	assert.Equal(t, payload, decoded)
+
+	vb, err := Version(want)
+	assert.NoError(t, err)
+	assert.Equal(t, VersionByte(VersionByteMlDsa65), vb)
+}

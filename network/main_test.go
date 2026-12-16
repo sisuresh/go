@@ -1,6 +1,7 @@
 package network
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -136,4 +137,32 @@ func TestHashTransactionInEnvelopeV2(t *testing.T) {
 	gotFbV2Inner, err := HashTransactionInEnvelope(xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2, FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{Tx: fbV2Inner}}, TestNetworkPassphrase)
 	require.NoError(t, err)
 	assert.NotEqual(t, gotFb, gotFbV2Inner)
+}
+
+func TestHashScopedTxSignatureKAT(t *testing.T) {
+	var txHash [32]byte
+	for i := range txHash {
+		txHash[i] = byte(i)
+	}
+	scope, err := xdr.NewSignatureScope(0, 7, 8, 100)
+	require.NoError(t, err)
+
+	got, err := HashScopedTxSignature(txHash, scope, TestNetworkPassphrase)
+	require.NoError(t, err)
+	assert.Equal(t, "2e8c768c0e0bf53d3237a2892dd085453eb2ffdc54339593ebf236883fcd2516", hex.EncodeToString(got[:]))
+
+	preimage, err := xdr.HashIdPreimage{
+		Type: xdr.EnvelopeTypeEnvelopeTypeScopedTxSignature,
+		ScopedTxSignature: &xdr.HashIdPreimageScopedTxSignature{
+			NetworkId: ID(TestNetworkPassphrase),
+			TxHash:    txHash,
+			Scope:     scope,
+		},
+	}.MarshalBinary()
+	require.NoError(t, err)
+	assert.Len(t, preimage, 84)
+	assert.Equal(t, "0000000dcee0302d", hex.EncodeToString(preimage[:8]))
+
+	_, err = HashScopedTxSignature(txHash, scope, "")
+	assert.Error(t, err)
 }

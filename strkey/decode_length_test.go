@@ -22,6 +22,7 @@ func TestDecodeRejectsNonCanonicalPayloadLength(t *testing.T) {
 		{"claimable_balance", VersionByteClaimableBalance, 33},
 		{"muxed_account", VersionByteMuxedAccount, 40},
 		{"muxed_contract", VersionByteMuxedContract, 40},
+		{"ml_dsa_65", VersionByteMlDsa65, 32},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

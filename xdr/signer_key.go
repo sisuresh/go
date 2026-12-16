@@ -50,6 +50,10 @@ func (skey *SignerKey) GetAddress() (string, error) {
 		}
 		copy(raw, buffer[:32])
 		raw = append(raw, buffer[32:]...)
+	case SignerKeyTypeSignerKeyTypeMlDsa65:
+		vb = strkey.VersionByteMlDsa65
+		key := skey.MustMlDsa65()
+		copy(raw, key[:])
 	default:
 		return "", fmt.Errorf("unknown signer key type: %v", skey.Type)
 	}
@@ -80,6 +84,8 @@ func (skey *SignerKey) Equals(other SignerKey) bool {
 		l := skey.MustEd25519SignedPayload()
 		r := other.MustEd25519SignedPayload()
 		return l.Ed25519 == r.Ed25519 && bytes.Equal(l.Payload, r.Payload)
+	case SignerKeyTypeSignerKeyTypeMlDsa65:
+		return skey.MustMlDsa65() == other.MustMlDsa65()
 	default:
 		panic(fmt.Errorf("Unknown signer key type: %v", skey.Type))
 	}
@@ -117,6 +123,8 @@ func (skey *SignerKey) SetAddress(address string) error {
 		keytype = SignerKeyTypeSignerKeyTypePreAuthTx
 	case strkey.VersionByteSignedPayload:
 		keytype = SignerKeyTypeSignerKeyTypeEd25519SignedPayload
+	case strkey.VersionByteMlDsa65:
+		keytype = SignerKeyTypeSignerKeyTypeMlDsa65
 	default:
 		return errors.Errorf("invalid version byte: %v", vb)
 	}
@@ -143,6 +151,13 @@ func (skey *SignerKey) SetAddress(address string) error {
 
 	raw, err := strkey.Decode(vb, address)
 	if err != nil {
+		return err
+	}
+
+	if keytype == SignerKeyTypeSignerKeyTypeMlDsa65 {
+		var h Hash
+		copy(h[:], raw)
+		*skey, err = NewSignerKey(keytype, h)
 		return err
 	}
 

@@ -64,6 +64,8 @@ func (o OperationResultTr) MapOperationResultTr() (string, error) {
 		operationTraceDescription = o.ExtendFootprintTtlResult.Code.String()
 	case OperationTypeRestoreFootprint:
 		operationTraceDescription = o.RestoreFootprintResult.Code.String()
+	case OperationTypeRegisterMlDsaKey:
+		operationTraceDescription = o.RegisterMlDsaKeyResult.Code.String()
 	default:
 		return operationTraceDescription, fmt.Errorf("unknown operation type: %s", o.Type.String())
 	}

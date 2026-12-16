@@ -59,3 +59,28 @@ func TestLedgerKeyEqualsCoverage(t *testing.T) {
 		assert.True(t, ledgerKey.Equals(clonedLedgerKey))
 	}
 }
+
+func TestLedgerKeyMlDsaKey(t *testing.T) {
+	h1 := Hash{1}
+	h2 := Hash{2}
+	data := LedgerEntryData{Type: LedgerEntryTypeMlDsaKey, MlDsaKey: &MlDsaKeyEntry{KeyId: h1}}
+
+	key, err := data.LedgerKey()
+	require.NoError(t, err)
+	assert.Equal(t, LedgerEntryTypeMlDsaKey, key.Type)
+	assert.Equal(t, h1, key.MustMlDsaKey().KeyId)
+
+	var same, other LedgerKey
+	require.NoError(t, same.SetMlDsaKey(h1))
+	require.NoError(t, other.SetMlDsaKey(h2))
+	assert.True(t, key.Equals(same))
+	assert.False(t, key.Equals(other))
+
+	e := NewEncodingBuffer()
+	b1, err := e.LedgerKeyUnsafeMarshalBinaryCompress(key)
+	require.NoError(t, err)
+	b1 = append([]byte(nil), b1...)
+	b2, err := e.LedgerKeyUnsafeMarshalBinaryCompress(other)
+	require.NoError(t, err)
+	assert.NotEqual(t, b1, b2)
+}

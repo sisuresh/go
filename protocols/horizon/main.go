@@ -29,6 +29,7 @@ var KeyTypeNames = map[strkey.VersionByte]string{
 	strkey.VersionByteHashTx:        "preauth_tx",
 	strkey.VersionByteHashX:         "sha256_hash",
 	strkey.VersionByteSignedPayload: "ed25519_signed_payload",
+	strkey.VersionByteMlDsa65:       "ml_dsa_65",
 }
 
 var coreStatusToHTTPStatus = map[string]int{

@@ -57,6 +57,8 @@ func (key *LedgerKey) Equals(other LedgerKey) bool {
 		l := key.MustTtl()
 		r := other.MustTtl()
 		return l.KeyHash == r.KeyHash
+	case LedgerEntryTypeMlDsaKey:
+		return key.MustMlDsaKey().KeyId == other.MustMlDsaKey().KeyId
 	default:
 		panic(fmt.Errorf("unknown ledger key type: %v", key.Type))
 	}
@@ -203,6 +205,17 @@ func (key *LedgerKey) SetTtl(keyHash Hash) error {
 	return nil
 }
 
+// SetMlDsaKey mutates `key` such that it represents the identity of the
+// ML-DSA key entry for keyID.
+func (key *LedgerKey) SetMlDsaKey(keyID Hash) error {
+	nkey, err := NewLedgerKey(LedgerEntryTypeMlDsaKey, LedgerKeyMlDsaKey{KeyId: keyID})
+	if err != nil {
+		return err
+	}
+	*key = nkey
+	return nil
+}
+
 // GetLedgerKeyFromData obtains a ledger key from LedgerEntryData
 //
 // deprecated: Use `LedgerEntryData.LedgerKey()`
@@ -261,6 +274,9 @@ func (e *EncodingBuffer) ledgerKeyCompressEncodeTo(key LedgerKey) error {
 		return key.ConfigSetting.ConfigSettingId.EncodeTo(e.encoder)
 	case LedgerEntryTypeTtl:
 		return key.Ttl.KeyHash.EncodeTo(e.encoder)
+	case LedgerEntryTypeMlDsaKey:
+		_, err := e.xdrEncoderBuf.Write(key.MlDsaKey.KeyId[:])
+		return err
 	default:
 		panic("Unknown type")
 	}

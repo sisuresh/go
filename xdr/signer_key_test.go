@@ -87,3 +87,23 @@ func TestSignerKey_SetAddress(t *testing.T) {
 	err := dest.SetAddress("SBU2RRGLXH3E5CQHTD3ODLDF2BWDCYUSSBLLZ5GNW7JXHDIYKXZWHOKR")
 	assert.Error(t, err)
 }
+
+func TestSignerKey_MlDsa65(t *testing.T) {
+	const address = "RAAACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7GJ2"
+	var want Hash
+	for i := range want {
+		want[i] = byte(i)
+	}
+
+	key := MustSigner(address)
+	assert.Equal(t, SignerKeyTypeSignerKeyTypeMlDsa65, key.Type)
+	assert.Equal(t, want, key.MustMlDsa65())
+	assert.Equal(t, address, key.Address())
+
+	assert.True(t, key.Equals(MustSigner(address)))
+	other := want
+	other[0] = 0xff
+	otherKey, err := NewSignerKey(SignerKeyTypeSignerKeyTypeMlDsa65, other)
+	assert.NoError(t, err)
+	assert.False(t, key.Equals(otherKey))
+}

@@ -177,6 +177,10 @@ func (data *LedgerEntryData) LedgerKey() (LedgerKey, error) {
 		if err := key.SetTtl(data.Ttl.KeyHash); err != nil {
 			return key, err
 		}
+	case LedgerEntryTypeMlDsaKey:
+		if err := key.SetMlDsaKey(data.MlDsaKey.KeyId); err != nil {
+			return key, err
+		}
 	default:
 		return key, fmt.Errorf("unknown ledger entry type %d", data.Type)
 	}
