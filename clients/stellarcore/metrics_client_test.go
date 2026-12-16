@@ -18,12 +18,18 @@ import (
 func TestClientWithMetricsSubmitTxLabels(t *testing.T) {
 	source := xdr.MustMuxedAddress("GBXGQJWVLWOYHFLVTKWV5FGHA3LNYY2JQKM7OAJAUEQFU6LPCSEFVXON")
 	v1 := &xdr.TransactionV1Envelope{Tx: xdr.Transaction{SourceAccount: source}}
+	v2 := &xdr.TransactionV2Envelope{Tx: xdr.Transaction{SourceAccount: source}}
 	envelopes := []xdr.TransactionEnvelope{
 		{Type: xdr.EnvelopeTypeEnvelopeTypeTxV0, V0: &xdr.TransactionV0Envelope{}},
 		{Type: xdr.EnvelopeTypeEnvelopeTypeTx, V1: v1},
 		{Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, FeeBump: &xdr.FeeBumpTransactionEnvelope{Tx: xdr.FeeBumpTransaction{
 			FeeSource: source,
 			InnerTx:   xdr.FeeBumpTransactionInnerTx{Type: xdr.EnvelopeTypeEnvelopeTypeTx, V1: v1},
+		}}},
+		{Type: xdr.EnvelopeTypeEnvelopeTypeTxV2, V2: v2},
+		{Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2, FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{Tx: xdr.FeeBumpTransaction{
+			FeeSource: source,
+			InnerTx:   xdr.FeeBumpTransactionInnerTx{Type: xdr.EnvelopeTypeEnvelopeTypeTxV2, V2: v2},
 		}}},
 	}
 
@@ -71,9 +77,11 @@ func TestClientWithMetricsSubmitTxLabels(t *testing.T) {
 		series[labels["envelope_type"]+" "+labels["status"]] += metric.GetSummary().GetSampleCount()
 	}
 	require.Equal(t, map[string]uint64{
-		"v0 PENDING":       1,
-		"v1 PENDING":       1,
-		"fee_bump PENDING": 1,
-		"v1 exception":     1,
+		"v0 PENDING":          1,
+		"v1 PENDING":          1,
+		"fee_bump PENDING":    1,
+		"v2 PENDING":          1,
+		"fee_bump_v2 PENDING": 1,
+		"v1 exception":        1,
 	}, series)
 }

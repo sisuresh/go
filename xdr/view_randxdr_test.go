@@ -268,11 +268,8 @@ func TestView_RandXDR_TransactionEnvelopeTransaction(t *testing.T) {
 		require.NoError(t, err)
 
 		var ext TransactionExt // a V0 transaction has no Soroban data
-		switch env.Type {
-		case EnvelopeTypeEnvelopeTypeTx:
-			ext = env.V1.Tx.Ext
-		case EnvelopeTypeEnvelopeTypeTxFeeBump:
-			ext = env.FeeBump.Tx.InnerTx.V1.Tx.Ext
+		if tx, ok := env.Transaction(); ok {
+			ext = tx.Ext
 		}
 		want, err := Transaction{
 			SourceAccount: env.SourceAccount(),
@@ -295,6 +292,8 @@ func TestView_RandXDR_TransactionEnvelopeTransaction(t *testing.T) {
 		EnvelopeTypeEnvelopeTypeTxV0,
 		EnvelopeTypeEnvelopeTypeTx,
 		EnvelopeTypeEnvelopeTypeTxFeeBump,
+		EnvelopeTypeEnvelopeTypeTxV2,
+		EnvelopeTypeEnvelopeTypeTxFeeBumpV2,
 	} {
 		require.True(t, types[typ], "no %v envelope was generated", typ)
 	}

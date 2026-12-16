@@ -22,7 +22,7 @@ import (
 type LedgerTransactionView struct {
 	Hash              [32]byte
 	ApplicationOrder  int32      // 1-based apply order within the ledger
-	FeeBump           bool       // envelope type is TX_FEE_BUMP
+	FeeBump           bool       // envelope type is TX_FEE_BUMP or TX_FEE_BUMP_V2
 	Successful        bool       // result code is txSUCCESS / txFEE_BUMP_INNER_SUCCESS
 	Envelope          []byte     // raw xdr.TransactionEnvelope
 	Result            []byte     // raw xdr.TransactionResult
@@ -183,7 +183,7 @@ func assembleTransaction(part txViewParts, env envInfo, applyIdx int, ledgerSeq 
 	return LedgerTransactionView{
 		Hash:              part.txHash,
 		ApplicationOrder:  int32(applyIdx) + 1, //nolint:gosec // apply index fits int32
-		FeeBump:           env.typ == xdr.EnvelopeTypeEnvelopeTypeTxFeeBump,
+		FeeBump:           env.typ == xdr.EnvelopeTypeEnvelopeTypeTxFeeBump || env.typ == xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2,
 		Successful:        part.successful,
 		Envelope:          env.raw,
 		Result:            part.resultRaw,
@@ -285,7 +285,8 @@ func envelopeTypeAndSoroban(env xdr.TransactionEnvelopeView) (typ xdr.EnvelopeTy
 	err = xdr.TryVoid(func() {
 		typ = env.MustType()
 		switch typ {
-		case xdr.EnvelopeTypeEnvelopeTypeTx, xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
+		case xdr.EnvelopeTypeEnvelopeTypeTx, xdr.EnvelopeTypeEnvelopeTypeTxFeeBump,
+			xdr.EnvelopeTypeEnvelopeTypeTxV2, xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 			isSoroban = txExtIsSoroban(env.MustTransaction())
 		}
 	})

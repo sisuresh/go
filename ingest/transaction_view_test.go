@@ -214,7 +214,7 @@ func assertMatchesReader(t *testing.T, want LedgerTransaction, got LedgerTransac
 
 	assert.Equal(t, [32]byte(want.Hash), got.Hash, ctx("Hash"))
 	assert.Equal(t, int32(want.Index), got.ApplicationOrder, ctx("ApplicationOrder"))
-	assert.Equal(t, want.Envelope.Type == xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, got.FeeBump, ctx("FeeBump"))
+	assert.Equal(t, want.Envelope.IsFeeBump(), got.FeeBump, ctx("FeeBump"))
 	assert.Equal(t, want.Result.Result.Successful(), got.Successful, ctx("Successful"))
 
 	wantEnv, err := want.Envelope.MarshalBinary()
@@ -380,11 +380,7 @@ func feeBumpTx(t testing.TB, meta xdr.TransactionMeta) txWithHash {
 // innerHashOf is the network hash of a fee-bump envelope's inner transaction.
 func innerHashOf(t testing.TB, env xdr.TransactionEnvelope) xdr.Hash {
 	t.Helper()
-	innerEnv := xdr.TransactionEnvelope{
-		Type: xdr.EnvelopeTypeEnvelopeTypeTx,
-		V1:   env.FeeBump.Tx.InnerTx.V1,
-	}
-	h, err := network.HashTransactionInEnvelope(innerEnv, viewTestPassphrase)
+	h, err := network.HashTransactionInEnvelope(env.FeeBumpInnerEnvelope(), viewTestPassphrase)
 	require.NoError(t, err)
 	return h
 }

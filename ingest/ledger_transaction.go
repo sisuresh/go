@@ -441,10 +441,10 @@ func (t *LedgerTransaction) MinSequenceLedgerGap() (int64, bool) {
 
 func (t *LedgerTransaction) GetSorobanData() (xdr.SorobanTransactionData, bool) {
 	switch t.Envelope.Type {
-	case xdr.EnvelopeTypeEnvelopeTypeTx:
-		return t.Envelope.V1.Tx.Ext.GetSorobanData()
-	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
-		return t.Envelope.FeeBump.Tx.InnerTx.V1.Tx.Ext.GetSorobanData()
+	case xdr.EnvelopeTypeEnvelopeTypeTx, xdr.EnvelopeTypeEnvelopeTypeTxV2,
+		xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		tx, _ := t.Envelope.Transaction()
+		return tx.Ext.GetSorobanData()
 	case xdr.EnvelopeTypeEnvelopeTypeTxV0:
 		return xdr.SorobanTransactionData{}, false
 	case xdr.EnvelopeTypeEnvelopeTypeScp:
@@ -518,11 +518,11 @@ func (t *LedgerTransaction) SorobanInclusionFeeBid() (int64, bool) {
 
 func (t *LedgerTransaction) FeeAccountAddress() (string, bool) {
 	switch t.Envelope.Type {
-	case xdr.EnvelopeTypeEnvelopeTypeTx:
+	case xdr.EnvelopeTypeEnvelopeTypeTx, xdr.EnvelopeTypeEnvelopeTypeTxV2:
 		sourceAccount := t.Envelope.SourceAccount()
 		feeAccountAddress := sourceAccount.Address()
 		return feeAccountAddress, true
-	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
+	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		feeBumpAccount := t.Envelope.FeeBumpAccount()
 		feeAccountAddress := feeBumpAccount.Address()
 		return feeAccountAddress, true
@@ -574,7 +574,7 @@ func (t *LedgerTransaction) InclusionFeeCharged() (int64, bool) {
 	// Fee charged = inclusion fee * (operation count + if(feeBumpAccount is not null, 1, 0))
 	// or inclusionFee = feeCharged/(operation count + if(feeBumpAccount is not null, 1, 0))
 	operationCount := t.OperationCount()
-	if t.Envelope.Type == xdr.EnvelopeTypeEnvelopeTypeTxFeeBump {
+	if t.Envelope.IsFeeBump() {
 		operationCount += 1
 	}
 
@@ -706,7 +706,7 @@ func (t *LedgerTransaction) ResultCode() string {
 
 func (t *LedgerTransaction) Signers() (signers []string, err error) {
 	if t.Envelope.IsFeeBump() {
-		return getTxSigners(t.Envelope.FeeBump.Signatures)
+		return getTxSigners(t.Envelope.FeeBumpSignatures())
 	}
 
 	return getTxSigners(t.Envelope.Signatures())
@@ -767,8 +767,8 @@ func (t *LedgerTransaction) GetTransactionV1Envelope() (xdr.TransactionV1Envelop
 		default:
 			return xdr.TransactionV1Envelope{}, false
 		}
-	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
-		return t.Envelope.MustFeeBump().Tx.InnerTx.MustV1(), true
+	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		return t.Envelope.FeeBumpInnerEnvelope().GetV1()
 	default:
 		return xdr.TransactionV1Envelope{}, false
 	}
@@ -777,12 +777,12 @@ func (t *LedgerTransaction) GetTransactionV1Envelope() (xdr.TransactionV1Envelop
 func (t *LedgerTransaction) LedgerKeyHashesFromSorobanFootprint() []string {
 	var ledgerKeyHash []string
 
-	v1Envelope, ok := t.GetTransactionV1Envelope()
+	tx, ok := t.Envelope.Transaction()
 	if !ok {
 		return ledgerKeyHash
 	}
 
-	for _, ledgerKey := range v1Envelope.Tx.Ext.SorobanData.Resources.Footprint.ReadOnly {
+	for _, ledgerKey := range tx.Ext.SorobanData.Resources.Footprint.ReadOnly {
 		ledgerKeyBase64, err := xdr.MarshalBase64(ledgerKey)
 		if err != nil {
 			panic(err)
@@ -792,7 +792,7 @@ func (t *LedgerTransaction) LedgerKeyHashesFromSorobanFootprint() []string {
 		}
 	}
 
-	for _, ledgerKey := range v1Envelope.Tx.Ext.SorobanData.Resources.Footprint.ReadWrite {
+	for _, ledgerKey := range tx.Ext.SorobanData.Resources.Footprint.ReadWrite {
 		ledgerKeyBase64, err := xdr.MarshalBase64(ledgerKey)
 		if err != nil {
 			panic(err)
@@ -806,11 +806,11 @@ func (t *LedgerTransaction) LedgerKeyHashesFromSorobanFootprint() []string {
 }
 
 func (t *LedgerTransaction) ContractCodeHashFromSorobanFootprint() (string, bool) {
-	v1Envelope, ok := t.GetTransactionV1Envelope()
+	tx, ok := t.Envelope.Transaction()
 	if !ok {
 		return "", false
 	}
-	for _, ledgerKey := range v1Envelope.Tx.Ext.SorobanData.Resources.Footprint.ReadOnly {
+	for _, ledgerKey := range tx.Ext.SorobanData.Resources.Footprint.ReadOnly {
 		contractCode, ok := t.contractCodeFromContractData(ledgerKey)
 		if !ok {
 			return "", false
@@ -820,7 +820,7 @@ func (t *LedgerTransaction) ContractCodeHashFromSorobanFootprint() (string, bool
 		}
 	}
 
-	for _, ledgerKey := range v1Envelope.Tx.Ext.SorobanData.Resources.Footprint.ReadWrite {
+	for _, ledgerKey := range tx.Ext.SorobanData.Resources.Footprint.ReadWrite {
 		contractCode, ok := t.contractCodeFromContractData(ledgerKey)
 		if !ok {
 			return "", false
@@ -848,11 +848,11 @@ func (t *LedgerTransaction) contractCodeFromContractData(ledgerKey xdr.LedgerKey
 }
 
 func (t *LedgerTransaction) ContractIdFromTxEnvelope() (string, bool) {
-	v1Envelope, ok := t.GetTransactionV1Envelope()
+	tx, ok := t.Envelope.Transaction()
 	if !ok {
 		return "", false
 	}
-	for _, ledgerKey := range v1Envelope.Tx.Ext.SorobanData.Resources.Footprint.ReadWrite {
+	for _, ledgerKey := range tx.Ext.SorobanData.Resources.Footprint.ReadWrite {
 		contractId, ok := t.contractIdFromContractData(ledgerKey)
 		if !ok {
 			return "", false
@@ -863,7 +863,7 @@ func (t *LedgerTransaction) ContractIdFromTxEnvelope() (string, bool) {
 		}
 	}
 
-	for _, ledgerKey := range v1Envelope.Tx.Ext.SorobanData.Resources.Footprint.ReadOnly {
+	for _, ledgerKey := range tx.Ext.SorobanData.Resources.Footprint.ReadOnly {
 		contractId, ok := t.contractIdFromContractData(ledgerKey)
 		if !ok {
 			return "", false

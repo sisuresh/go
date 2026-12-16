@@ -72,7 +72,7 @@ func (th *TransactionViewHasher) sum(tag xdr.EnvelopeType, parts ...[]byte) [32]
 // by the unchanged TransactionV0 bytes — the V0 optional-TimeBounds and V1
 // Preconditions encodings are identical (absent ⇒ 0 ⇒ PRECOND_NONE, present ⇒
 // 1 + TimeBounds ⇒ PRECOND_TIME), as are all fields after them (both Ext arms
-// are void).
+// are void). V2 and fee-bump V2 envelopes hash under the TX / TX_FEE_BUMP tags.
 func (th *TransactionViewHasher) Hash(env xdr.TransactionEnvelopeView) (txHash [32]byte, err error) {
 	typ, err := xdr.Try(func() xdr.EnvelopeType { return env.MustType() })
 	if err != nil {
@@ -81,7 +81,9 @@ func (th *TransactionViewHasher) Hash(env xdr.TransactionEnvelopeView) (txHash [
 	switch typ {
 	case xdr.EnvelopeTypeEnvelopeTypeTx,
 		xdr.EnvelopeTypeEnvelopeTypeTxV0,
-		xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
+		xdr.EnvelopeTypeEnvelopeTypeTxFeeBump,
+		xdr.EnvelopeTypeEnvelopeTypeTxV2,
+		xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 	default:
 		return [32]byte{}, fmt.Errorf("network: invalid transaction envelope type %v", typ)
 	}
@@ -94,6 +96,10 @@ func (th *TransactionViewHasher) Hash(env xdr.TransactionEnvelopeView) (txHash [
 				ed25519KeyTypePrefix[:], env.MustV0().MustTx().MustRaw())
 		case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
 			txHash = th.sum(typ, env.MustFeeBump().MustTx().MustRaw())
+		case xdr.EnvelopeTypeEnvelopeTypeTxV2:
+			txHash = th.sum(xdr.EnvelopeTypeEnvelopeTypeTx, env.MustV2().MustTx().MustRaw())
+		case xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+			txHash = th.sum(xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, env.MustFeeBumpV2().MustTx().MustRaw())
 		}
 	})
 	if err != nil {

@@ -22,6 +22,10 @@ func (e TransactionEnvelope) GoString() string {
 		sb.WriteString(fmt.Sprintf("V1: &%#v", *e.V1))
 	case EnvelopeTypeEnvelopeTypeTxFeeBump:
 		sb.WriteString(fmt.Sprintf("FeeBump: &%#v", *e.FeeBump))
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		sb.WriteString(fmt.Sprintf("V2: &%#v", *e.V2))
+	case EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		sb.WriteString(fmt.Sprintf("FeeBumpV2: &%#v", *e.FeeBumpV2))
 	default:
 		panic("Unknown type")
 	}
@@ -36,11 +40,25 @@ func (e FeeBumpTransactionInnerTx) GoString() string {
 	switch e.Type {
 	case EnvelopeTypeEnvelopeTypeTx:
 		sb.WriteString(fmt.Sprintf("V1: &%#v", *e.V1))
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		sb.WriteString(fmt.Sprintf("V2: &%#v", *e.V2))
 	default:
 		panic("Unknown type")
 	}
 	sb.WriteString("}")
 	return sb.String()
+}
+
+// GoString implements fmt.GoStringer.
+func (s TransactionSignature) GoString() string {
+	switch s.Type {
+	case TransactionSignatureTypeTxSignatureLegacy:
+		return fmt.Sprintf("xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureLegacy, Legacy: &%#v}", *s.Legacy)
+	case TransactionSignatureTypeTxSignatureEd25519:
+		return fmt.Sprintf("xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureEd25519, Ed25519: &%#v}", *s.Ed25519)
+	default:
+		panic("Unknown type")
+	}
 }
 
 // GoString implements fmt.GoStringer.

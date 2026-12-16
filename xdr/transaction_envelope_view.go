@@ -2,7 +2,7 @@ package xdr
 
 // Transaction returns the transaction in the envelope in its V1 form, the
 // transaction the decoded TransactionEnvelope helpers (SourceAccount, SeqNum,
-// MinSeqNum, Operations, Memo) read: a V1 envelope's transaction, a fee
+// MinSeqNum, Operations, Memo) read: a V1 or V2 envelope's transaction, a fee
 // bump's inner transaction, or a V0 transaction read as a Transaction. Like
 // the other view accessors, it returns a view into v that may extend past the
 // transaction; Raw trims it.
@@ -17,8 +17,12 @@ func (v TransactionEnvelopeView) Transaction() (TransactionView, error) {
 			// as PRECOND_NONE, present time bounds as PRECOND_TIME, and the
 			// void ext as ext 0.
 			return TransactionView(v)
+		case EnvelopeTypeEnvelopeTypeTxV2:
+			return v.MustV2().MustTx()
 		case EnvelopeTypeEnvelopeTypeTxFeeBump:
-			return v.MustFeeBump().MustTx().MustInnerTx().MustV1().MustTx()
+			return innerTransaction(v.MustFeeBump().MustTx().MustInnerTx())
+		case EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+			return innerTransaction(v.MustFeeBumpV2().MustTx().MustInnerTx())
 		default:
 			// MustV1 rejects every other envelope type.
 			return v.MustV1().MustTx()
@@ -28,3 +32,10 @@ func (v TransactionEnvelopeView) Transaction() (TransactionView, error) {
 
 // MustTransaction is Transaction for use inside Try.
 func (v TransactionEnvelopeView) MustTransaction() TransactionView { return must(v.Transaction()) }
+
+func innerTransaction(inner FeeBumpTransactionInnerTxView) TransactionView {
+	if inner.MustType() == EnvelopeTypeEnvelopeTypeTxV2 {
+		return inner.MustV2().MustTx()
+	}
+	return inner.MustV1().MustTx()
+}

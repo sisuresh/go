@@ -64,6 +64,10 @@ func HashTransactionInEnvelope(envelope xdr.TransactionEnvelope, passphrase stri
 		hash, err = HashTransactionV0(envelope.V0.Tx, passphrase)
 	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
 		hash, err = HashFeeBumpTransaction(envelope.FeeBump.Tx, passphrase)
+	case xdr.EnvelopeTypeEnvelopeTypeTxV2:
+		hash, err = HashTransaction(envelope.V2.Tx, passphrase)
+	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		hash, err = HashFeeBumpTransaction(envelope.FeeBumpV2.Tx, passphrase)
 	default:
 		err = errors.New("invalid transaction type")
 	}

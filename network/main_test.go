@@ -98,3 +98,42 @@ func TestHashTransaction(t *testing.T) {
 	_, err = HashTransactionInEnvelope(txe, "")
 	assert.Contains(t, err.Error(), "empty network passphrase")
 }
+
+func TestHashTransactionInEnvelopeV2(t *testing.T) {
+	tx := xdr.Transaction{
+		SourceAccount: xdr.MustMuxedAddress("GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ"),
+		Fee:           100,
+		SeqNum:        7,
+		Operations:    []xdr.Operation{{Body: xdr.OperationBody{Type: xdr.OperationTypeInflation}}},
+	}
+	keyed := xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureEd25519, Ed25519: &xdr.Ed25519KeyedSignature{}}
+
+	want, err := HashTransaction(tx, TestNetworkPassphrase)
+	require.NoError(t, err)
+	v1, err := HashTransactionInEnvelope(xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTx, V1: &xdr.TransactionV1Envelope{Tx: tx}}, TestNetworkPassphrase)
+	require.NoError(t, err)
+	v2, err := HashTransactionInEnvelope(xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTxV2, V2: &xdr.TransactionV2Envelope{
+		Tx: tx, Signatures: []xdr.TransactionSignature{keyed},
+	}}, TestNetworkPassphrase)
+	require.NoError(t, err)
+	assert.Equal(t, want, v1)
+	assert.Equal(t, want, v2)
+
+	fb := func(inner xdr.FeeBumpTransactionInnerTx) xdr.FeeBumpTransaction {
+		return xdr.FeeBumpTransaction{FeeSource: tx.SourceAccount, Fee: 500, InnerTx: inner}
+	}
+	fbV1Inner := fb(xdr.FeeBumpTransactionInnerTx{Type: xdr.EnvelopeTypeEnvelopeTypeTx, V1: &xdr.TransactionV1Envelope{Tx: tx}})
+	fbV2Inner := fb(xdr.FeeBumpTransactionInnerTx{Type: xdr.EnvelopeTypeEnvelopeTypeTxV2, V2: &xdr.TransactionV2Envelope{Tx: tx}})
+
+	wantFb, err := HashFeeBumpTransaction(fbV1Inner, TestNetworkPassphrase)
+	require.NoError(t, err)
+	gotFb, err := HashTransactionInEnvelope(xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2, FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{
+		Tx: fbV1Inner, Signatures: []xdr.TransactionSignature{keyed},
+	}}, TestNetworkPassphrase)
+	require.NoError(t, err)
+	assert.Equal(t, wantFb, gotFb)
+
+	gotFbV2Inner, err := HashTransactionInEnvelope(xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2, FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{Tx: fbV2Inner}}, TestNetworkPassphrase)
+	require.NoError(t, err)
+	assert.NotEqual(t, gotFb, gotFbV2Inner)
+}

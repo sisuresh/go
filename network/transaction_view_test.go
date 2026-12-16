@@ -84,6 +84,56 @@ func TestTransactionViewHasher_MatchesParsed(t *testing.T) {
 				}},
 			},
 		},
+		{
+			name: "v2-tx",
+			env:  xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTxV2, V2: &xdr.TransactionV2Envelope{Tx: classicTx}},
+		},
+		{
+			name: "v2-soroban",
+			env:  xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTxV2, V2: &xdr.TransactionV2Envelope{Tx: sorobanTx}},
+		},
+		{
+			name: "fee-bump-v2-v1-inner",
+			env: xdr.TransactionEnvelope{
+				Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2,
+				FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{Tx: xdr.FeeBumpTransaction{
+					Fee:       123456,
+					FeeSource: src,
+					InnerTx: xdr.FeeBumpTransactionInnerTx{
+						Type: xdr.EnvelopeTypeEnvelopeTypeTx,
+						V1:   &xdr.TransactionV1Envelope{Tx: sorobanTx},
+					},
+				}},
+			},
+		},
+		{
+			name: "fee-bump-v2-v2-inner",
+			env: xdr.TransactionEnvelope{
+				Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2,
+				FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{Tx: xdr.FeeBumpTransaction{
+					Fee:       123456,
+					FeeSource: src,
+					InnerTx: xdr.FeeBumpTransactionInnerTx{
+						Type: xdr.EnvelopeTypeEnvelopeTypeTxV2,
+						V2:   &xdr.TransactionV2Envelope{Tx: sorobanTx},
+					},
+				}},
+			},
+		},
+		{
+			name: "fee-bump-v1-v2-inner",
+			env: xdr.TransactionEnvelope{
+				Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBump,
+				FeeBump: &xdr.FeeBumpTransactionEnvelope{Tx: xdr.FeeBumpTransaction{
+					Fee:       123456,
+					FeeSource: src,
+					InnerTx: xdr.FeeBumpTransactionInnerTx{
+						Type: xdr.EnvelopeTypeEnvelopeTypeTxV2,
+						V2:   &xdr.TransactionV2Envelope{Tx: classicTx},
+					},
+				}},
+			},
+		},
 	}
 
 	hasher, err := network.NewTransactionViewHasher(testPassphrase)

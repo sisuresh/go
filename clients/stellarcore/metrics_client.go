@@ -13,9 +13,11 @@ import (
 )
 
 var envelopeTypeToLabel = map[xdr.EnvelopeType]string{
-	xdr.EnvelopeTypeEnvelopeTypeTxV0:      "v0",
-	xdr.EnvelopeTypeEnvelopeTypeTx:        "v1",
-	xdr.EnvelopeTypeEnvelopeTypeTxFeeBump: "fee_bump",
+	xdr.EnvelopeTypeEnvelopeTypeTxV0:        "v0",
+	xdr.EnvelopeTypeEnvelopeTypeTx:          "v1",
+	xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:   "fee_bump",
+	xdr.EnvelopeTypeEnvelopeTypeTxV2:        "v2",
+	xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2: "fee_bump_v2",
 }
 
 type ClientWithMetrics struct {
