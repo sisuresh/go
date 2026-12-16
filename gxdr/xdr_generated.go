@@ -795,6 +795,8 @@ const (
 	ENVELOPE_TYPE_CONTRACT_ID                        EnvelopeType = 8
 	ENVELOPE_TYPE_SOROBAN_AUTHORIZATION              EnvelopeType = 9
 	ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS EnvelopeType = 10
+	ENVELOPE_TYPE_TX_V2                              EnvelopeType = 11
+	ENVELOPE_TYPE_TX_FEE_BUMP_V2                     EnvelopeType = 12
 )
 
 type BucketListType int32
@@ -2824,6 +2826,36 @@ type TransactionV1Envelope struct {
 	Signatures []DecoratedSignature // bound 20
 }
 
+type TransactionSignatureType int32
+
+const (
+	TX_SIGNATURE_LEGACY  TransactionSignatureType = 0
+	TX_SIGNATURE_ED25519 TransactionSignatureType = 1
+)
+
+type Ed25519KeyedSignature struct {
+	// full public key of the signer
+	Ed25519   Uint256
+	Signature [64]byte
+}
+
+type TransactionSignature struct {
+	// The union discriminant Type selects among the following arms:
+	//   TX_SIGNATURE_LEGACY:
+	//      Legacy() *DecoratedSignature
+	//   TX_SIGNATURE_ED25519:
+	//      Ed25519() *Ed25519KeyedSignature
+	Type TransactionSignatureType
+	_u   interface{}
+}
+
+type TransactionV2Envelope struct {
+	Tx Transaction
+	/* Each signature is a signature over the SHA256 hash of
+	 * a TransactionSignaturePayload (same payload as for V1) */
+	Signatures []TransactionSignature // bound 20
+}
+
 type FeeBumpTransaction struct {
 	FeeSource MuxedAccount
 	Fee       Int64
@@ -2834,6 +2866,8 @@ type XdrAnon_FeeBumpTransaction_InnerTx struct {
 	// The union discriminant Type selects among the following arms:
 	//   ENVELOPE_TYPE_TX:
 	//      V1() *TransactionV1Envelope
+	//   ENVELOPE_TYPE_TX_V2:
+	//      V2() *TransactionV2Envelope
 	Type EnvelopeType
 	_u   interface{}
 }
@@ -2852,6 +2886,11 @@ type FeeBumpTransactionEnvelope struct {
 	Signatures []DecoratedSignature // bound 20
 }
 
+type FeeBumpTransactionV2Envelope struct {
+	Tx         FeeBumpTransaction
+	Signatures []TransactionSignature // bound 20
+}
+
 /* A TransactionEnvelope wraps a transaction with signatures. */
 type TransactionEnvelope struct {
 	// The union discriminant Type selects among the following arms:
@@ -2861,6 +2900,10 @@ type TransactionEnvelope struct {
 	//      V1() *TransactionV1Envelope
 	//   ENVELOPE_TYPE_TX_FEE_BUMP:
 	//      FeeBump() *FeeBumpTransactionEnvelope
+	//   ENVELOPE_TYPE_TX_V2:
+	//      V2() *TransactionV2Envelope
+	//   ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+	//      FeeBumpV2() *FeeBumpTransactionV2Envelope
 	Type EnvelopeType
 	_u   interface{}
 }
@@ -9537,6 +9580,8 @@ var _XdrNames_EnvelopeType = map[int32]string{
 	int32(ENVELOPE_TYPE_CONTRACT_ID):                        "ENVELOPE_TYPE_CONTRACT_ID",
 	int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION):              "ENVELOPE_TYPE_SOROBAN_AUTHORIZATION",
 	int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS): "ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS",
+	int32(ENVELOPE_TYPE_TX_V2):                              "ENVELOPE_TYPE_TX_V2",
+	int32(ENVELOPE_TYPE_TX_FEE_BUMP_V2):                     "ENVELOPE_TYPE_TX_FEE_BUMP_V2",
 }
 var _XdrValues_EnvelopeType = map[string]int32{
 	"ENVELOPE_TYPE_TX_V0":                              int32(ENVELOPE_TYPE_TX_V0),
@@ -9550,6 +9595,8 @@ var _XdrValues_EnvelopeType = map[string]int32{
 	"ENVELOPE_TYPE_CONTRACT_ID":                        int32(ENVELOPE_TYPE_CONTRACT_ID),
 	"ENVELOPE_TYPE_SOROBAN_AUTHORIZATION":              int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION),
 	"ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS": int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS),
+	"ENVELOPE_TYPE_TX_V2":                              int32(ENVELOPE_TYPE_TX_V2),
+	"ENVELOPE_TYPE_TX_FEE_BUMP_V2":                     int32(ENVELOPE_TYPE_TX_FEE_BUMP_V2),
 }
 
 func (EnvelopeType) XdrEnumNames() map[int32]string {
@@ -20844,8 +20891,252 @@ func (v *TransactionV1Envelope) XdrRecurse(x XDR, name string) {
 }
 func XDR_TransactionV1Envelope(v *TransactionV1Envelope) *TransactionV1Envelope { return v }
 
+var _XdrNames_TransactionSignatureType = map[int32]string{
+	int32(TX_SIGNATURE_LEGACY):  "TX_SIGNATURE_LEGACY",
+	int32(TX_SIGNATURE_ED25519): "TX_SIGNATURE_ED25519",
+}
+var _XdrValues_TransactionSignatureType = map[string]int32{
+	"TX_SIGNATURE_LEGACY":  int32(TX_SIGNATURE_LEGACY),
+	"TX_SIGNATURE_ED25519": int32(TX_SIGNATURE_ED25519),
+}
+
+func (TransactionSignatureType) XdrEnumNames() map[int32]string {
+	return _XdrNames_TransactionSignatureType
+}
+func (v TransactionSignatureType) String() string {
+	if s, ok := _XdrNames_TransactionSignatureType[int32(v)]; ok {
+		return s
+	}
+	return fmt.Sprintf("TransactionSignatureType#%d", v)
+}
+func (v *TransactionSignatureType) Scan(ss fmt.ScanState, _ rune) error {
+	if tok, err := ss.Token(true, XdrSymChar); err != nil {
+		return err
+	} else {
+		stok := string(tok)
+		if val, ok := _XdrValues_TransactionSignatureType[stok]; ok {
+			*v = TransactionSignatureType(val)
+			return nil
+		} else if stok == "TransactionSignatureType" {
+			if n, err := fmt.Fscanf(ss, "#%d", (*int32)(v)); n == 1 && err == nil {
+				return nil
+			}
+		}
+		return XdrError(fmt.Sprintf("%s is not a valid TransactionSignatureType.", stok))
+	}
+}
+func (v TransactionSignatureType) GetU32() uint32                 { return uint32(v) }
+func (v *TransactionSignatureType) SetU32(n uint32)               { *v = TransactionSignatureType(n) }
+func (v *TransactionSignatureType) XdrPointer() interface{}       { return v }
+func (TransactionSignatureType) XdrTypeName() string              { return "TransactionSignatureType" }
+func (v TransactionSignatureType) XdrValue() interface{}          { return v }
+func (v *TransactionSignatureType) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+
+type XdrType_TransactionSignatureType = *TransactionSignatureType
+
+func XDR_TransactionSignatureType(v *TransactionSignatureType) *TransactionSignatureType { return v }
+
+type _XdrArray_64_opaque [64]byte
+
+func (v *_XdrArray_64_opaque) GetByteSlice() []byte          { return v[:] }
+func (v *_XdrArray_64_opaque) XdrTypeName() string           { return "opaque[]" }
+func (v *_XdrArray_64_opaque) XdrValue() interface{}         { return v[:] }
+func (v *_XdrArray_64_opaque) XdrPointer() interface{}       { return (*[64]byte)(v) }
+func (v *_XdrArray_64_opaque) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *_XdrArray_64_opaque) String() string                { return fmt.Sprintf("%x", v[:]) }
+func (v *_XdrArray_64_opaque) Scan(ss fmt.ScanState, c rune) error {
+	return XdrArrayOpaqueScan(v[:], ss, c)
+}
+func (_XdrArray_64_opaque) XdrArraySize() uint32 {
+	const bound uint32 = 64 // Force error if not const or doesn't fit
+	return bound
+}
+
+type XdrType_Ed25519KeyedSignature = *Ed25519KeyedSignature
+
+func (v *Ed25519KeyedSignature) XdrPointer() interface{}       { return v }
+func (Ed25519KeyedSignature) XdrTypeName() string              { return "Ed25519KeyedSignature" }
+func (v Ed25519KeyedSignature) XdrValue() interface{}          { return v }
+func (v *Ed25519KeyedSignature) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *Ed25519KeyedSignature) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%sed25519", name), XDR_Uint256(&v.Ed25519))
+	x.Marshal(x.Sprintf("%ssignature", name), (*_XdrArray_64_opaque)(&v.Signature))
+}
+func XDR_Ed25519KeyedSignature(v *Ed25519KeyedSignature) *Ed25519KeyedSignature { return v }
+
+var _XdrTags_TransactionSignature = map[int32]bool{
+	XdrToI32(TX_SIGNATURE_LEGACY):  true,
+	XdrToI32(TX_SIGNATURE_ED25519): true,
+}
+
+func (_ TransactionSignature) XdrValidTags() map[int32]bool {
+	return _XdrTags_TransactionSignature
+}
+func (u *TransactionSignature) Legacy() *DecoratedSignature {
+	switch u.Type {
+	case TX_SIGNATURE_LEGACY:
+		if v, ok := u._u.(*DecoratedSignature); ok {
+			return v
+		} else {
+			var zero DecoratedSignature
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("TransactionSignature.Legacy accessed when Type == %v", u.Type)
+		return nil
+	}
+}
+func (u *TransactionSignature) Ed25519() *Ed25519KeyedSignature {
+	switch u.Type {
+	case TX_SIGNATURE_ED25519:
+		if v, ok := u._u.(*Ed25519KeyedSignature); ok {
+			return v
+		} else {
+			var zero Ed25519KeyedSignature
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("TransactionSignature.Ed25519 accessed when Type == %v", u.Type)
+		return nil
+	}
+}
+func (u TransactionSignature) XdrValid() bool {
+	switch u.Type {
+	case TX_SIGNATURE_LEGACY, TX_SIGNATURE_ED25519:
+		return true
+	}
+	return false
+}
+func (u *TransactionSignature) XdrUnionTag() XdrNum32 {
+	return XDR_TransactionSignatureType(&u.Type)
+}
+func (u *TransactionSignature) XdrUnionTagName() string {
+	return "Type"
+}
+func (u *TransactionSignature) XdrUnionBody() XdrType {
+	switch u.Type {
+	case TX_SIGNATURE_LEGACY:
+		return XDR_DecoratedSignature(u.Legacy())
+	case TX_SIGNATURE_ED25519:
+		return XDR_Ed25519KeyedSignature(u.Ed25519())
+	}
+	return nil
+}
+func (u *TransactionSignature) XdrUnionBodyName() string {
+	switch u.Type {
+	case TX_SIGNATURE_LEGACY:
+		return "Legacy"
+	case TX_SIGNATURE_ED25519:
+		return "Ed25519"
+	}
+	return ""
+}
+
+type XdrType_TransactionSignature = *TransactionSignature
+
+func (v *TransactionSignature) XdrPointer() interface{}       { return v }
+func (TransactionSignature) XdrTypeName() string              { return "TransactionSignature" }
+func (v TransactionSignature) XdrValue() interface{}          { return v }
+func (v *TransactionSignature) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (u *TransactionSignature) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	XDR_TransactionSignatureType(&u.Type).XdrMarshal(x, x.Sprintf("%stype", name))
+	switch u.Type {
+	case TX_SIGNATURE_LEGACY:
+		x.Marshal(x.Sprintf("%slegacy", name), XDR_DecoratedSignature(u.Legacy()))
+		return
+	case TX_SIGNATURE_ED25519:
+		x.Marshal(x.Sprintf("%sed25519", name), XDR_Ed25519KeyedSignature(u.Ed25519()))
+		return
+	}
+	XdrPanic("invalid Type (%v) in TransactionSignature", u.Type)
+}
+func XDR_TransactionSignature(v *TransactionSignature) *TransactionSignature { return v }
+
+type _XdrVec_20_TransactionSignature []TransactionSignature
+
+func (_XdrVec_20_TransactionSignature) XdrBound() uint32 {
+	const bound uint32 = 20 // Force error if not const or doesn't fit
+	return bound
+}
+func (_XdrVec_20_TransactionSignature) XdrCheckLen(length uint32) {
+	if length > uint32(20) {
+		XdrPanic("_XdrVec_20_TransactionSignature length %d exceeds bound 20", length)
+	} else if int(length) < 0 {
+		XdrPanic("_XdrVec_20_TransactionSignature length %d exceeds max int", length)
+	}
+}
+func (v _XdrVec_20_TransactionSignature) GetVecLen() uint32 { return uint32(len(v)) }
+func (v *_XdrVec_20_TransactionSignature) SetVecLen(length uint32) {
+	v.XdrCheckLen(length)
+	if int(length) <= cap(*v) {
+		if int(length) != len(*v) {
+			*v = (*v)[:int(length)]
+		}
+		return
+	}
+	newcap := 2 * cap(*v)
+	if newcap < int(length) { // also catches overflow where 2*cap < 0
+		newcap = int(length)
+	} else if bound := uint(20); uint(newcap) > bound {
+		if int(bound) < 0 {
+			bound = ^uint(0) >> 1
+		}
+		newcap = int(bound)
+	}
+	nv := make([]TransactionSignature, int(length), newcap)
+	copy(nv, *v)
+	*v = nv
+}
+func (v *_XdrVec_20_TransactionSignature) XdrMarshalN(x XDR, name string, n uint32) {
+	v.XdrCheckLen(n)
+	for i := 0; i < int(n); i++ {
+		if i >= len(*v) {
+			v.SetVecLen(uint32(i + 1))
+		}
+		XDR_TransactionSignature(&(*v)[i]).XdrMarshal(x, x.Sprintf("%s[%d]", name, i))
+	}
+	if int(n) < len(*v) {
+		*v = (*v)[:int(n)]
+	}
+}
+func (v *_XdrVec_20_TransactionSignature) XdrRecurse(x XDR, name string) {
+	size := XdrSize{Size: uint32(len(*v)), Bound: 20}
+	x.Marshal(name, &size)
+	v.XdrMarshalN(x, name, size.Size)
+}
+func (_XdrVec_20_TransactionSignature) XdrTypeName() string { return "TransactionSignature<>" }
+func (v *_XdrVec_20_TransactionSignature) XdrPointer() interface{} {
+	return (*[]TransactionSignature)(v)
+}
+func (v _XdrVec_20_TransactionSignature) XdrValue() interface{}          { return ([]TransactionSignature)(v) }
+func (v *_XdrVec_20_TransactionSignature) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+
+type XdrType_TransactionV2Envelope = *TransactionV2Envelope
+
+func (v *TransactionV2Envelope) XdrPointer() interface{}       { return v }
+func (TransactionV2Envelope) XdrTypeName() string              { return "TransactionV2Envelope" }
+func (v TransactionV2Envelope) XdrValue() interface{}          { return v }
+func (v *TransactionV2Envelope) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *TransactionV2Envelope) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%stx", name), XDR_Transaction(&v.Tx))
+	x.Marshal(x.Sprintf("%ssignatures", name), (*_XdrVec_20_TransactionSignature)(&v.Signatures))
+}
+func XDR_TransactionV2Envelope(v *TransactionV2Envelope) *TransactionV2Envelope { return v }
+
 var _XdrTags_XdrAnon_FeeBumpTransaction_InnerTx = map[int32]bool{
-	XdrToI32(ENVELOPE_TYPE_TX): true,
+	XdrToI32(ENVELOPE_TYPE_TX):    true,
+	XdrToI32(ENVELOPE_TYPE_TX_V2): true,
 }
 
 func (_ XdrAnon_FeeBumpTransaction_InnerTx) XdrValidTags() map[int32]bool {
@@ -20866,9 +21157,24 @@ func (u *XdrAnon_FeeBumpTransaction_InnerTx) V1() *TransactionV1Envelope {
 		return nil
 	}
 }
+func (u *XdrAnon_FeeBumpTransaction_InnerTx) V2() *TransactionV2Envelope {
+	switch u.Type {
+	case ENVELOPE_TYPE_TX_V2:
+		if v, ok := u._u.(*TransactionV2Envelope); ok {
+			return v
+		} else {
+			var zero TransactionV2Envelope
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("XdrAnon_FeeBumpTransaction_InnerTx.V2 accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u XdrAnon_FeeBumpTransaction_InnerTx) XdrValid() bool {
 	switch u.Type {
-	case ENVELOPE_TYPE_TX:
+	case ENVELOPE_TYPE_TX, ENVELOPE_TYPE_TX_V2:
 		return true
 	}
 	return false
@@ -20883,6 +21189,8 @@ func (u *XdrAnon_FeeBumpTransaction_InnerTx) XdrUnionBody() XdrType {
 	switch u.Type {
 	case ENVELOPE_TYPE_TX:
 		return XDR_TransactionV1Envelope(u.V1())
+	case ENVELOPE_TYPE_TX_V2:
+		return XDR_TransactionV2Envelope(u.V2())
 	}
 	return nil
 }
@@ -20890,6 +21198,8 @@ func (u *XdrAnon_FeeBumpTransaction_InnerTx) XdrUnionBodyName() string {
 	switch u.Type {
 	case ENVELOPE_TYPE_TX:
 		return "V1"
+	case ENVELOPE_TYPE_TX_V2:
+		return "V2"
 	}
 	return ""
 }
@@ -20911,13 +21221,16 @@ func (u *XdrAnon_FeeBumpTransaction_InnerTx) XdrRecurse(x XDR, name string) {
 	case ENVELOPE_TYPE_TX:
 		x.Marshal(x.Sprintf("%sv1", name), XDR_TransactionV1Envelope(u.V1()))
 		return
+	case ENVELOPE_TYPE_TX_V2:
+		x.Marshal(x.Sprintf("%sv2", name), XDR_TransactionV2Envelope(u.V2()))
+		return
 	}
 	XdrPanic("invalid Type (%v) in XdrAnon_FeeBumpTransaction_InnerTx", u.Type)
 }
 func (v *XdrAnon_FeeBumpTransaction_InnerTx) XdrInitialize() {
 	var zero EnvelopeType
 	switch zero {
-	case ENVELOPE_TYPE_TX:
+	case ENVELOPE_TYPE_TX, ENVELOPE_TYPE_TX_V2:
 	default:
 		if v.Type == zero {
 			v.Type = ENVELOPE_TYPE_TX
@@ -21018,10 +21331,29 @@ func XDR_FeeBumpTransactionEnvelope(v *FeeBumpTransactionEnvelope) *FeeBumpTrans
 	return v
 }
 
+type XdrType_FeeBumpTransactionV2Envelope = *FeeBumpTransactionV2Envelope
+
+func (v *FeeBumpTransactionV2Envelope) XdrPointer() interface{}       { return v }
+func (FeeBumpTransactionV2Envelope) XdrTypeName() string              { return "FeeBumpTransactionV2Envelope" }
+func (v FeeBumpTransactionV2Envelope) XdrValue() interface{}          { return v }
+func (v *FeeBumpTransactionV2Envelope) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
+func (v *FeeBumpTransactionV2Envelope) XdrRecurse(x XDR, name string) {
+	if name != "" {
+		name = x.Sprintf("%s.", name)
+	}
+	x.Marshal(x.Sprintf("%stx", name), XDR_FeeBumpTransaction(&v.Tx))
+	x.Marshal(x.Sprintf("%ssignatures", name), (*_XdrVec_20_TransactionSignature)(&v.Signatures))
+}
+func XDR_FeeBumpTransactionV2Envelope(v *FeeBumpTransactionV2Envelope) *FeeBumpTransactionV2Envelope {
+	return v
+}
+
 var _XdrTags_TransactionEnvelope = map[int32]bool{
-	XdrToI32(ENVELOPE_TYPE_TX_V0):       true,
-	XdrToI32(ENVELOPE_TYPE_TX):          true,
-	XdrToI32(ENVELOPE_TYPE_TX_FEE_BUMP): true,
+	XdrToI32(ENVELOPE_TYPE_TX_V0):          true,
+	XdrToI32(ENVELOPE_TYPE_TX):             true,
+	XdrToI32(ENVELOPE_TYPE_TX_FEE_BUMP):    true,
+	XdrToI32(ENVELOPE_TYPE_TX_V2):          true,
+	XdrToI32(ENVELOPE_TYPE_TX_FEE_BUMP_V2): true,
 }
 
 func (_ TransactionEnvelope) XdrValidTags() map[int32]bool {
@@ -21072,9 +21404,39 @@ func (u *TransactionEnvelope) FeeBump() *FeeBumpTransactionEnvelope {
 		return nil
 	}
 }
+func (u *TransactionEnvelope) V2() *TransactionV2Envelope {
+	switch u.Type {
+	case ENVELOPE_TYPE_TX_V2:
+		if v, ok := u._u.(*TransactionV2Envelope); ok {
+			return v
+		} else {
+			var zero TransactionV2Envelope
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("TransactionEnvelope.V2 accessed when Type == %v", u.Type)
+		return nil
+	}
+}
+func (u *TransactionEnvelope) FeeBumpV2() *FeeBumpTransactionV2Envelope {
+	switch u.Type {
+	case ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+		if v, ok := u._u.(*FeeBumpTransactionV2Envelope); ok {
+			return v
+		} else {
+			var zero FeeBumpTransactionV2Envelope
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("TransactionEnvelope.FeeBumpV2 accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u TransactionEnvelope) XdrValid() bool {
 	switch u.Type {
-	case ENVELOPE_TYPE_TX_V0, ENVELOPE_TYPE_TX, ENVELOPE_TYPE_TX_FEE_BUMP:
+	case ENVELOPE_TYPE_TX_V0, ENVELOPE_TYPE_TX, ENVELOPE_TYPE_TX_FEE_BUMP, ENVELOPE_TYPE_TX_V2, ENVELOPE_TYPE_TX_FEE_BUMP_V2:
 		return true
 	}
 	return false
@@ -21093,6 +21455,10 @@ func (u *TransactionEnvelope) XdrUnionBody() XdrType {
 		return XDR_TransactionV1Envelope(u.V1())
 	case ENVELOPE_TYPE_TX_FEE_BUMP:
 		return XDR_FeeBumpTransactionEnvelope(u.FeeBump())
+	case ENVELOPE_TYPE_TX_V2:
+		return XDR_TransactionV2Envelope(u.V2())
+	case ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+		return XDR_FeeBumpTransactionV2Envelope(u.FeeBumpV2())
 	}
 	return nil
 }
@@ -21104,6 +21470,10 @@ func (u *TransactionEnvelope) XdrUnionBodyName() string {
 		return "V1"
 	case ENVELOPE_TYPE_TX_FEE_BUMP:
 		return "FeeBump"
+	case ENVELOPE_TYPE_TX_V2:
+		return "V2"
+	case ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+		return "FeeBumpV2"
 	}
 	return ""
 }
@@ -21128,6 +21498,12 @@ func (u *TransactionEnvelope) XdrRecurse(x XDR, name string) {
 		return
 	case ENVELOPE_TYPE_TX_FEE_BUMP:
 		x.Marshal(x.Sprintf("%sfeeBump", name), XDR_FeeBumpTransactionEnvelope(u.FeeBump()))
+		return
+	case ENVELOPE_TYPE_TX_V2:
+		x.Marshal(x.Sprintf("%sv2", name), XDR_TransactionV2Envelope(u.V2()))
+		return
+	case ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+		x.Marshal(x.Sprintf("%sfeeBumpV2", name), XDR_FeeBumpTransactionV2Envelope(u.FeeBumpV2()))
 		return
 	}
 	XdrPanic("invalid Type (%v) in TransactionEnvelope", u.Type)

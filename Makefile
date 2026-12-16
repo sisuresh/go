@@ -17,8 +17,9 @@ xdr/Stellar-exporter.x
 
 
 XDRGEN_COMMIT=b423e1da9504239fb3136cbcc5f9beeb37795837
-# Protocol 30: stellar-xdr@4f524bba (main), with CAP-0084, CAP-0087 and CAP-0088 ungated upstream.
-XDR_COMMIT=4f524bbac80c781c06e4fb5fc93a2d0d331d6705
+# Protocol 31 (CAP-0091): stellar-xdr@b39cd9b0, which exists only on the sisuresh/stellar-xdr-next fork.
+XDR_REPO=sisuresh/stellar-xdr-next
+XDR_COMMIT=b39cd9b065232f447c1b8804133bc0a4ce3cf554
 
 .PHONY: xdr xdr-clean xdr-update
 
@@ -49,7 +50,7 @@ gxdr/xdr_generated.go: $(XDRS)
 
 xdr/%.x:
 	printf "%s" ${XDR_COMMIT} > xdr/xdr_commit_generated.txt
-	curl -Lsf -o $@ https://raw.githubusercontent.com/stellar/stellar-xdr/$(XDR_COMMIT)/$(@F)
+	curl -Lsf -o $@ https://raw.githubusercontent.com/$(XDR_REPO)/$(XDR_COMMIT)/$(@F)
 	# goxdr / ruby xdrgen cannot parse #ifdef; resolve CAP feature gates first (rs-stellar-xdr #503).
 	stellar-xdr xfile preprocess --features "$(XDR_FEATURES)" $@ > $@.pp && mv -f $@.pp $@
 
@@ -68,7 +69,7 @@ xdr/xdr_generated.go: $(XDRS)
 
 # Optional comma-separated features for #ifdef resolution in the XDR files.
 # Empty = no features enabled; only unconditional definitions are emitted.
-XDR_FEATURES ?=
+XDR_FEATURES ?= CAP_0091_KEYED_SIGNATURES
 
 # Generates xdr/xdr_views_generated.go via a two-step pipeline:
 #   1. The rust `generator-definitions-json` tool parses the .x files and

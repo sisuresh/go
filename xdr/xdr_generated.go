@@ -40,10 +40,10 @@ var XdrFilesSHA256 = map[string]string{
 	"xdr/Stellar-contract.x":                "e92d679eb8682b59ad0262422ddca3a43ad5498702ae2e90210bc1f5cead7a8c",
 	"xdr/Stellar-exporter.x":                "a00c83d02e8c8382e06f79a191f1fb5abd097a4bbcab8481c67467e3270e0529",
 	"xdr/Stellar-internal.x":                "227835866c1b2122d1eaf28839ba85ea7289d1cb681dda4ca619c2da3d71fe00",
-	"xdr/Stellar-ledger-entries.x":          "65a24350a69f0d1c74c0dce61a68db2a657611ad9318cb2736860fd99a2db020",
+	"xdr/Stellar-ledger-entries.x":          "badd13fe5551d18e94f96e33455bf147b7924f57c07776501148a18ca0337437",
 	"xdr/Stellar-ledger.x":                  "b98cc304cb7c7966d6d17842bbe9d7eb7e2af3039d6dafe306e52fa99900d6dc",
 	"xdr/Stellar-overlay.x":                 "8c9b9c13c86fa4672f03d741705b41e7221be0fc48e1ea6eeb1ba07d31ec0723",
-	"xdr/Stellar-transaction.x":             "8f7accb9d9e0c077e6c5b43fc32eb06badb1cd3e6e10733387836dd8804ce89f",
+	"xdr/Stellar-transaction.x":             "ecbe34d950fc0e064de151c0da21f6b6d36dddfa77feffd8c186e5acd35b90c3",
 	"xdr/Stellar-types.x":                   "3c56d9553b4b273967c4330db1cbdac8fba333c46f44d650fcdf2fe10744c46a",
 }
 
@@ -10987,6 +10987,9 @@ var _ xdrType = (*LedgerKey)(nil)
 //	     ENVELOPE_TYPE_CONTRACT_ID = 8,
 //	     ENVELOPE_TYPE_SOROBAN_AUTHORIZATION = 9,
 //	     ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS = 10
+//	     ,
+//	     ENVELOPE_TYPE_TX_V2 = 11,
+//	     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 12
 //	 };
 type EnvelopeType int32
 
@@ -11002,6 +11005,8 @@ const (
 	EnvelopeTypeEnvelopeTypeContractId                      EnvelopeType = 8
 	EnvelopeTypeEnvelopeTypeSorobanAuthorization            EnvelopeType = 9
 	EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress EnvelopeType = 10
+	EnvelopeTypeEnvelopeTypeTxV2                            EnvelopeType = 11
+	EnvelopeTypeEnvelopeTypeTxFeeBumpV2                     EnvelopeType = 12
 )
 
 var envelopeTypeMap = map[int32]string{
@@ -11016,6 +11021,8 @@ var envelopeTypeMap = map[int32]string{
 	8:  "EnvelopeTypeEnvelopeTypeContractId",
 	9:  "EnvelopeTypeEnvelopeTypeSorobanAuthorization",
 	10: "EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress",
+	11: "EnvelopeTypeEnvelopeTypeTxV2",
+	12: "EnvelopeTypeEnvelopeTypeTxFeeBumpV2",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -37423,16 +37430,489 @@ func (s TransactionV1Envelope) xdrType() {}
 
 var _ xdrType = (*TransactionV1Envelope)(nil)
 
+// TransactionSignatureType is an XDR Enum defines as:
+//
+//	enum TransactionSignatureType
+//	 {
+//	     TX_SIGNATURE_LEGACY = 0,
+//	     TX_SIGNATURE_ED25519 = 1
+//	 };
+type TransactionSignatureType int32
+
+const (
+	TransactionSignatureTypeTxSignatureLegacy  TransactionSignatureType = 0
+	TransactionSignatureTypeTxSignatureEd25519 TransactionSignatureType = 1
+)
+
+var transactionSignatureTypeMap = map[int32]string{
+	0: "TransactionSignatureTypeTxSignatureLegacy",
+	1: "TransactionSignatureTypeTxSignatureEd25519",
+}
+
+// ValidEnum validates a proposed value for this enum.  Implements
+// the Enum interface for TransactionSignatureType
+func (e TransactionSignatureType) ValidEnum(v int32) bool {
+	_, ok := transactionSignatureTypeMap[v]
+	return ok
+}
+
+// String returns the name of `e`
+func (e TransactionSignatureType) String() string {
+	name, _ := transactionSignatureTypeMap[int32(e)]
+	return name
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (e TransactionSignatureType) EncodeTo(enc *xdr.Encoder) error {
+	if _, ok := transactionSignatureTypeMap[int32(e)]; !ok {
+		return fmt.Errorf("'%d' is not a valid TransactionSignatureType enum value", e)
+	}
+	_, err := enc.EncodeInt(int32(e))
+	return err
+}
+
+var _ decoderFrom = (*TransactionSignatureType)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (e *TransactionSignatureType) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding TransactionSignatureType: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	v, n, err := d.DecodeInt()
+	if err != nil {
+		return n, fmt.Errorf("decoding TransactionSignatureType: %w", err)
+	}
+	if _, ok := transactionSignatureTypeMap[v]; !ok {
+		return n, fmt.Errorf("'%d' is not a valid TransactionSignatureType enum value", v)
+	}
+	*e = TransactionSignatureType(v)
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s TransactionSignatureType) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *TransactionSignatureType) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*TransactionSignatureType)(nil)
+	_ encoding.BinaryUnmarshaler = (*TransactionSignatureType)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s TransactionSignatureType) xdrType() {}
+
+var _ xdrType = (*TransactionSignatureType)(nil)
+
+// Ed25519KeyedSignature is an XDR Struct defines as:
+//
+//	struct Ed25519KeyedSignature
+//	 {
+//	     uint256 ed25519; // full public key of the signer
+//	     opaque signature[64];
+//	 };
+type Ed25519KeyedSignature struct {
+	Ed25519   Uint256
+	Signature [64]byte `xdrmaxsize:"64"`
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *Ed25519KeyedSignature) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.Ed25519.EncodeTo(e); err != nil {
+		return err
+	}
+	if _, err = e.EncodeFixedOpaque(s.Signature[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
+var _ decoderFrom = (*Ed25519KeyedSignature)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *Ed25519KeyedSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding Ed25519KeyedSignature: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.Ed25519.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Uint256: %w", err)
+	}
+	nTmp, err = d.DecodeFixedOpaqueInplace(s.Signature[:])
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Signature: %w", err)
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s Ed25519KeyedSignature) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *Ed25519KeyedSignature) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*Ed25519KeyedSignature)(nil)
+	_ encoding.BinaryUnmarshaler = (*Ed25519KeyedSignature)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s Ed25519KeyedSignature) xdrType() {}
+
+var _ xdrType = (*Ed25519KeyedSignature)(nil)
+
+// TransactionSignature is an XDR Union defines as:
+//
+//	union TransactionSignature switch (TransactionSignatureType type)
+//	 {
+//	 case TX_SIGNATURE_LEGACY:
+//	     DecoratedSignature legacy;
+//	 case TX_SIGNATURE_ED25519:
+//	     Ed25519KeyedSignature ed25519;
+//	 };
+type TransactionSignature struct {
+	Type    TransactionSignatureType
+	Legacy  *DecoratedSignature
+	Ed25519 *Ed25519KeyedSignature
+}
+
+// SwitchFieldName returns the field name in which this union's
+// discriminant is stored
+func (u TransactionSignature) SwitchFieldName() string {
+	return "Type"
+}
+
+// ArmForSwitch returns which field name should be used for storing
+// the value for an instance of TransactionSignature
+func (u TransactionSignature) ArmForSwitch(sw int32) (string, bool) {
+	switch TransactionSignatureType(sw) {
+	case TransactionSignatureTypeTxSignatureLegacy:
+		return "Legacy", true
+	case TransactionSignatureTypeTxSignatureEd25519:
+		return "Ed25519", true
+	}
+	return "-", false
+}
+
+// NewTransactionSignature creates a new  TransactionSignature.
+func NewTransactionSignature(aType TransactionSignatureType, value interface{}) (result TransactionSignature, err error) {
+	result.Type = aType
+	switch TransactionSignatureType(aType) {
+	case TransactionSignatureTypeTxSignatureLegacy:
+		tv, ok := value.(DecoratedSignature)
+		if !ok {
+			err = errors.New("invalid value, must be DecoratedSignature")
+			return
+		}
+		result.Legacy = &tv
+	case TransactionSignatureTypeTxSignatureEd25519:
+		tv, ok := value.(Ed25519KeyedSignature)
+		if !ok {
+			err = errors.New("invalid value, must be Ed25519KeyedSignature")
+			return
+		}
+		result.Ed25519 = &tv
+	}
+	return
+}
+
+// MustLegacy retrieves the Legacy value from the union,
+// panicing if the value is not set.
+func (u TransactionSignature) MustLegacy() DecoratedSignature {
+	val, ok := u.GetLegacy()
+
+	if !ok {
+		panic("arm Legacy is not set")
+	}
+
+	return val
+}
+
+// GetLegacy retrieves the Legacy value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u TransactionSignature) GetLegacy() (result DecoratedSignature, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "Legacy" {
+		result = *u.Legacy
+		ok = true
+	}
+
+	return
+}
+
+// MustEd25519 retrieves the Ed25519 value from the union,
+// panicing if the value is not set.
+func (u TransactionSignature) MustEd25519() Ed25519KeyedSignature {
+	val, ok := u.GetEd25519()
+
+	if !ok {
+		panic("arm Ed25519 is not set")
+	}
+
+	return val
+}
+
+// GetEd25519 retrieves the Ed25519 value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u TransactionSignature) GetEd25519() (result Ed25519KeyedSignature, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "Ed25519" {
+		result = *u.Ed25519
+		ok = true
+	}
+
+	return
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (u TransactionSignature) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = u.Type.EncodeTo(e); err != nil {
+		return err
+	}
+	switch TransactionSignatureType(u.Type) {
+	case TransactionSignatureTypeTxSignatureLegacy:
+		if err = (*u.Legacy).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case TransactionSignatureTypeTxSignatureEd25519:
+		if err = (*u.Ed25519).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	}
+	return fmt.Errorf("Type (TransactionSignatureType) switch value '%d' is not valid for union TransactionSignature", u.Type)
+}
+
+var _ decoderFrom = (*TransactionSignature)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (u *TransactionSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding TransactionSignature: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = u.Type.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding TransactionSignatureType: %w", err)
+	}
+	switch TransactionSignatureType(u.Type) {
+	case TransactionSignatureTypeTxSignatureLegacy:
+		if err = xdr.TrackOutputBytesOf[DecoratedSignature](d); err != nil {
+			return n, fmt.Errorf("decoding DecoratedSignature: %w", err)
+		}
+		u.Legacy = new(DecoratedSignature)
+		nTmp, err = (*u.Legacy).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding DecoratedSignature: %w", err)
+		}
+		return n, nil
+	case TransactionSignatureTypeTxSignatureEd25519:
+		if err = xdr.TrackOutputBytesOf[Ed25519KeyedSignature](d); err != nil {
+			return n, fmt.Errorf("decoding Ed25519KeyedSignature: %w", err)
+		}
+		u.Ed25519 = new(Ed25519KeyedSignature)
+		nTmp, err = (*u.Ed25519).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding Ed25519KeyedSignature: %w", err)
+		}
+		return n, nil
+	}
+	return n, fmt.Errorf("union TransactionSignature has invalid Type (TransactionSignatureType) switch value '%d'", u.Type)
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s TransactionSignature) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *TransactionSignature) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*TransactionSignature)(nil)
+	_ encoding.BinaryUnmarshaler = (*TransactionSignature)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s TransactionSignature) xdrType() {}
+
+var _ xdrType = (*TransactionSignature)(nil)
+
+// TransactionV2Envelope is an XDR Struct defines as:
+//
+//	struct TransactionV2Envelope
+//	 {
+//	     Transaction tx;
+//	     /* Each signature is a signature over the SHA256 hash of
+//	      * a TransactionSignaturePayload (same payload as for V1) */
+//	     TransactionSignature signatures<20>;
+//	 };
+type TransactionV2Envelope struct {
+	Tx         Transaction
+	Signatures []TransactionSignature `xdrmaxsize:"20"`
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *TransactionV2Envelope) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.Tx.EncodeTo(e); err != nil {
+		return err
+	}
+	if _, err = e.EncodeUint(uint32(len(s.Signatures))); err != nil {
+		return err
+	}
+	for i := 0; i < len(s.Signatures); i++ {
+		if err = s.Signatures[i].EncodeTo(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var _ decoderFrom = (*TransactionV2Envelope)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *TransactionV2Envelope) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding TransactionV2Envelope: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.Tx.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding Transaction: %w", err)
+	}
+	var l uint32
+	l, nTmp, err = d.DecodeUint()
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding TransactionSignature: %w", err)
+	}
+	if l > 20 {
+		return n, fmt.Errorf("decoding TransactionSignature: data size (%d) exceeds size limit (20)", l)
+	}
+	s.Signatures = nil
+	if l > 0 {
+		if il, ok := d.InputLen(); ok && uint(il) < uint(l) {
+			return n, fmt.Errorf("decoding TransactionSignature: length (%d) exceeds remaining input length (%d)", l, il)
+		}
+		{
+			initialCap := l
+			if initialCap > xdr.MaxPrealloc {
+				initialCap = xdr.MaxPrealloc
+			}
+			s.Signatures = make([]TransactionSignature, 0, initialCap)
+			var empty TransactionSignature
+			for i := uint32(0); i < l; i++ {
+				if err = xdr.TrackOutputBytesOf[TransactionSignature](d); err != nil {
+					return n, fmt.Errorf("decoding TransactionSignature: %w", err)
+				}
+				s.Signatures = append(s.Signatures, empty)
+				nTmp, err = s.Signatures[i].DecodeFrom(d, maxDepth)
+				n += nTmp
+				if err != nil {
+					return n, fmt.Errorf("decoding TransactionSignature: %w", err)
+				}
+			}
+		}
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s TransactionV2Envelope) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *TransactionV2Envelope) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*TransactionV2Envelope)(nil)
+	_ encoding.BinaryUnmarshaler = (*TransactionV2Envelope)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s TransactionV2Envelope) xdrType() {}
+
+var _ xdrType = (*TransactionV2Envelope)(nil)
+
 // FeeBumpTransactionInnerTx is an XDR NestedUnion defines as:
 //
 //	union switch (EnvelopeType type)
 //	     {
 //	     case ENVELOPE_TYPE_TX:
 //	         TransactionV1Envelope v1;
+//	     case ENVELOPE_TYPE_TX_V2:
+//	         TransactionV2Envelope v2;
 //	     }
 type FeeBumpTransactionInnerTx struct {
 	Type EnvelopeType
 	V1   *TransactionV1Envelope
+	V2   *TransactionV2Envelope
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -37447,6 +37927,8 @@ func (u FeeBumpTransactionInnerTx) ArmForSwitch(sw int32) (string, bool) {
 	switch EnvelopeType(sw) {
 	case EnvelopeTypeEnvelopeTypeTx:
 		return "V1", true
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		return "V2", true
 	}
 	return "-", false
 }
@@ -37462,6 +37944,13 @@ func NewFeeBumpTransactionInnerTx(aType EnvelopeType, value interface{}) (result
 			return
 		}
 		result.V1 = &tv
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		tv, ok := value.(TransactionV2Envelope)
+		if !ok {
+			err = errors.New("invalid value, must be TransactionV2Envelope")
+			return
+		}
+		result.V2 = &tv
 	}
 	return
 }
@@ -37491,6 +37980,31 @@ func (u FeeBumpTransactionInnerTx) GetV1() (result TransactionV1Envelope, ok boo
 	return
 }
 
+// MustV2 retrieves the V2 value from the union,
+// panicing if the value is not set.
+func (u FeeBumpTransactionInnerTx) MustV2() TransactionV2Envelope {
+	val, ok := u.GetV2()
+
+	if !ok {
+		panic("arm V2 is not set")
+	}
+
+	return val
+}
+
+// GetV2 retrieves the V2 value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u FeeBumpTransactionInnerTx) GetV2() (result TransactionV2Envelope, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "V2" {
+		result = *u.V2
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u FeeBumpTransactionInnerTx) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -37500,6 +38014,11 @@ func (u FeeBumpTransactionInnerTx) EncodeTo(e *xdr.Encoder) error {
 	switch EnvelopeType(u.Type) {
 	case EnvelopeTypeEnvelopeTypeTx:
 		if err = (*u.V1).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		if err = (*u.V2).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -37532,6 +38051,17 @@ func (u *FeeBumpTransactionInnerTx) DecodeFrom(d *xdr.Decoder, maxDepth uint) (i
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding TransactionV1Envelope: %w", err)
+		}
+		return n, nil
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		if err = xdr.TrackOutputBytesOf[TransactionV2Envelope](d); err != nil {
+			return n, fmt.Errorf("decoding TransactionV2Envelope: %w", err)
+		}
+		u.V2 = new(TransactionV2Envelope)
+		nTmp, err = (*u.V2).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding TransactionV2Envelope: %w", err)
 		}
 		return n, nil
 	}
@@ -37678,6 +38208,8 @@ var _ xdrType = (*FeeBumpTransactionExt)(nil)
 //	     {
 //	     case ENVELOPE_TYPE_TX:
 //	         TransactionV1Envelope v1;
+//	     case ENVELOPE_TYPE_TX_V2:
+//	         TransactionV2Envelope v2;
 //	     }
 //	     innerTx;
 //	     union switch (int v)
@@ -37884,6 +38416,115 @@ func (s FeeBumpTransactionEnvelope) xdrType() {}
 
 var _ xdrType = (*FeeBumpTransactionEnvelope)(nil)
 
+// FeeBumpTransactionV2Envelope is an XDR Struct defines as:
+//
+//	struct FeeBumpTransactionV2Envelope
+//	 {
+//	     FeeBumpTransaction tx;
+//	     TransactionSignature signatures<20>;
+//	 };
+type FeeBumpTransactionV2Envelope struct {
+	Tx         FeeBumpTransaction
+	Signatures []TransactionSignature `xdrmaxsize:"20"`
+}
+
+// EncodeTo encodes this value using the Encoder.
+func (s *FeeBumpTransactionV2Envelope) EncodeTo(e *xdr.Encoder) error {
+	var err error
+	if err = s.Tx.EncodeTo(e); err != nil {
+		return err
+	}
+	if _, err = e.EncodeUint(uint32(len(s.Signatures))); err != nil {
+		return err
+	}
+	for i := 0; i < len(s.Signatures); i++ {
+		if err = s.Signatures[i].EncodeTo(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var _ decoderFrom = (*FeeBumpTransactionV2Envelope)(nil)
+
+// DecodeFrom decodes this value using the Decoder.
+func (s *FeeBumpTransactionV2Envelope) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
+	if maxDepth == 0 {
+		return 0, fmt.Errorf("decoding FeeBumpTransactionV2Envelope: %w", ErrMaxDecodingDepthReached)
+	}
+	maxDepth -= 1
+	var err error
+	var n, nTmp int
+	nTmp, err = s.Tx.DecodeFrom(d, maxDepth)
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding FeeBumpTransaction: %w", err)
+	}
+	var l uint32
+	l, nTmp, err = d.DecodeUint()
+	n += nTmp
+	if err != nil {
+		return n, fmt.Errorf("decoding TransactionSignature: %w", err)
+	}
+	if l > 20 {
+		return n, fmt.Errorf("decoding TransactionSignature: data size (%d) exceeds size limit (20)", l)
+	}
+	s.Signatures = nil
+	if l > 0 {
+		if il, ok := d.InputLen(); ok && uint(il) < uint(l) {
+			return n, fmt.Errorf("decoding TransactionSignature: length (%d) exceeds remaining input length (%d)", l, il)
+		}
+		{
+			initialCap := l
+			if initialCap > xdr.MaxPrealloc {
+				initialCap = xdr.MaxPrealloc
+			}
+			s.Signatures = make([]TransactionSignature, 0, initialCap)
+			var empty TransactionSignature
+			for i := uint32(0); i < l; i++ {
+				if err = xdr.TrackOutputBytesOf[TransactionSignature](d); err != nil {
+					return n, fmt.Errorf("decoding TransactionSignature: %w", err)
+				}
+				s.Signatures = append(s.Signatures, empty)
+				nTmp, err = s.Signatures[i].DecodeFrom(d, maxDepth)
+				n += nTmp
+				if err != nil {
+					return n, fmt.Errorf("decoding TransactionSignature: %w", err)
+				}
+			}
+		}
+	}
+	return n, nil
+}
+
+// MarshalBinary implements encoding.BinaryMarshaler.
+func (s FeeBumpTransactionV2Envelope) MarshalBinary() ([]byte, error) {
+	b := bytes.Buffer{}
+	e := xdr.NewEncoder(&b)
+	err := s.EncodeTo(e)
+	return b.Bytes(), err
+}
+
+// UnmarshalBinary implements encoding.BinaryUnmarshaler.
+func (s *FeeBumpTransactionV2Envelope) UnmarshalBinary(inp []byte) error {
+	r := bytes.NewReader(inp)
+	o := xdr.DefaultDecodeOptions
+	o.MaxInputLen = len(inp)
+	d := xdr.NewDecoderWithOptions(r, o)
+	_, err := s.DecodeFrom(d, o.MaxDepth)
+	return err
+}
+
+var (
+	_ encoding.BinaryMarshaler   = (*FeeBumpTransactionV2Envelope)(nil)
+	_ encoding.BinaryUnmarshaler = (*FeeBumpTransactionV2Envelope)(nil)
+)
+
+// xdrType signals that this type represents XDR values defined by this package.
+func (s FeeBumpTransactionV2Envelope) xdrType() {}
+
+var _ xdrType = (*FeeBumpTransactionV2Envelope)(nil)
+
 // TransactionEnvelope is an XDR Union defines as:
 //
 //	union TransactionEnvelope switch (EnvelopeType type)
@@ -37894,12 +38535,18 @@ var _ xdrType = (*FeeBumpTransactionEnvelope)(nil)
 //	     TransactionV1Envelope v1;
 //	 case ENVELOPE_TYPE_TX_FEE_BUMP:
 //	     FeeBumpTransactionEnvelope feeBump;
+//	 case ENVELOPE_TYPE_TX_V2:
+//	     TransactionV2Envelope v2;
+//	 case ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+//	     FeeBumpTransactionV2Envelope feeBumpV2;
 //	 };
 type TransactionEnvelope struct {
-	Type    EnvelopeType
-	V0      *TransactionV0Envelope
-	V1      *TransactionV1Envelope
-	FeeBump *FeeBumpTransactionEnvelope
+	Type      EnvelopeType
+	V0        *TransactionV0Envelope
+	V1        *TransactionV1Envelope
+	FeeBump   *FeeBumpTransactionEnvelope
+	V2        *TransactionV2Envelope
+	FeeBumpV2 *FeeBumpTransactionV2Envelope
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -37918,6 +38565,10 @@ func (u TransactionEnvelope) ArmForSwitch(sw int32) (string, bool) {
 		return "V1", true
 	case EnvelopeTypeEnvelopeTypeTxFeeBump:
 		return "FeeBump", true
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		return "V2", true
+	case EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		return "FeeBumpV2", true
 	}
 	return "-", false
 }
@@ -37947,6 +38598,20 @@ func NewTransactionEnvelope(aType EnvelopeType, value interface{}) (result Trans
 			return
 		}
 		result.FeeBump = &tv
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		tv, ok := value.(TransactionV2Envelope)
+		if !ok {
+			err = errors.New("invalid value, must be TransactionV2Envelope")
+			return
+		}
+		result.V2 = &tv
+	case EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		tv, ok := value.(FeeBumpTransactionV2Envelope)
+		if !ok {
+			err = errors.New("invalid value, must be FeeBumpTransactionV2Envelope")
+			return
+		}
+		result.FeeBumpV2 = &tv
 	}
 	return
 }
@@ -38026,6 +38691,56 @@ func (u TransactionEnvelope) GetFeeBump() (result FeeBumpTransactionEnvelope, ok
 	return
 }
 
+// MustV2 retrieves the V2 value from the union,
+// panicing if the value is not set.
+func (u TransactionEnvelope) MustV2() TransactionV2Envelope {
+	val, ok := u.GetV2()
+
+	if !ok {
+		panic("arm V2 is not set")
+	}
+
+	return val
+}
+
+// GetV2 retrieves the V2 value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u TransactionEnvelope) GetV2() (result TransactionV2Envelope, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "V2" {
+		result = *u.V2
+		ok = true
+	}
+
+	return
+}
+
+// MustFeeBumpV2 retrieves the FeeBumpV2 value from the union,
+// panicing if the value is not set.
+func (u TransactionEnvelope) MustFeeBumpV2() FeeBumpTransactionV2Envelope {
+	val, ok := u.GetFeeBumpV2()
+
+	if !ok {
+		panic("arm FeeBumpV2 is not set")
+	}
+
+	return val
+}
+
+// GetFeeBumpV2 retrieves the FeeBumpV2 value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u TransactionEnvelope) GetFeeBumpV2() (result FeeBumpTransactionV2Envelope, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "FeeBumpV2" {
+		result = *u.FeeBumpV2
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u TransactionEnvelope) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -38045,6 +38760,16 @@ func (u TransactionEnvelope) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case EnvelopeTypeEnvelopeTypeTxFeeBump:
 		if err = (*u.FeeBump).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		if err = (*u.V2).EncodeTo(e); err != nil {
+			return err
+		}
+		return nil
+	case EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		if err = (*u.FeeBumpV2).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -38099,6 +38824,28 @@ func (u *TransactionEnvelope) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, er
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding FeeBumpTransactionEnvelope: %w", err)
+		}
+		return n, nil
+	case EnvelopeTypeEnvelopeTypeTxV2:
+		if err = xdr.TrackOutputBytesOf[TransactionV2Envelope](d); err != nil {
+			return n, fmt.Errorf("decoding TransactionV2Envelope: %w", err)
+		}
+		u.V2 = new(TransactionV2Envelope)
+		nTmp, err = (*u.V2).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding TransactionV2Envelope: %w", err)
+		}
+		return n, nil
+	case EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		if err = xdr.TrackOutputBytesOf[FeeBumpTransactionV2Envelope](d); err != nil {
+			return n, fmt.Errorf("decoding FeeBumpTransactionV2Envelope: %w", err)
+		}
+		u.FeeBumpV2 = new(FeeBumpTransactionV2Envelope)
+		nTmp, err = (*u.FeeBumpV2).DecodeFrom(d, maxDepth)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding FeeBumpTransactionV2Envelope: %w", err)
 		}
 		return n, nil
 	}

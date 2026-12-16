@@ -972,6 +972,34 @@ struct TransactionV1Envelope
     DecoratedSignature signatures<20>;
 };
 
+enum TransactionSignatureType
+{
+    TX_SIGNATURE_LEGACY = 0,
+    TX_SIGNATURE_ED25519 = 1
+};
+
+struct Ed25519KeyedSignature
+{
+    uint256 ed25519; // full public key of the signer
+    opaque signature[64];
+};
+
+union TransactionSignature switch (TransactionSignatureType type)
+{
+case TX_SIGNATURE_LEGACY:
+    DecoratedSignature legacy;
+case TX_SIGNATURE_ED25519:
+    Ed25519KeyedSignature ed25519;
+};
+
+struct TransactionV2Envelope
+{
+    Transaction tx;
+    /* Each signature is a signature over the SHA256 hash of
+     * a TransactionSignaturePayload (same payload as for V1) */
+    TransactionSignature signatures<20>;
+};
+
 struct FeeBumpTransaction
 {
     MuxedAccount feeSource;
@@ -980,6 +1008,8 @@ struct FeeBumpTransaction
     {
     case ENVELOPE_TYPE_TX:
         TransactionV1Envelope v1;
+    case ENVELOPE_TYPE_TX_V2:
+        TransactionV2Envelope v2;
     }
     innerTx;
     union switch (int v)
@@ -998,6 +1028,12 @@ struct FeeBumpTransactionEnvelope
     DecoratedSignature signatures<20>;
 };
 
+struct FeeBumpTransactionV2Envelope
+{
+    FeeBumpTransaction tx;
+    TransactionSignature signatures<20>;
+};
+
 /* A TransactionEnvelope wraps a transaction with signatures. */
 union TransactionEnvelope switch (EnvelopeType type)
 {
@@ -1007,6 +1043,10 @@ case ENVELOPE_TYPE_TX:
     TransactionV1Envelope v1;
 case ENVELOPE_TYPE_TX_FEE_BUMP:
     FeeBumpTransactionEnvelope feeBump;
+case ENVELOPE_TYPE_TX_V2:
+    TransactionV2Envelope v2;
+case ENVELOPE_TYPE_TX_FEE_BUMP_V2:
+    FeeBumpTransactionV2Envelope feeBumpV2;
 };
 
 struct TransactionSignaturePayload

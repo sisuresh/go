@@ -29686,7 +29686,7 @@ func (v EnvelopeTypeView) Value() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -65573,7 +65573,7 @@ func (v HashIdPreimageView) Type() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -70140,6 +70140,561 @@ func (v TransactionV1EnvelopeView) Fields() (TransactionV1EnvelopeFields, error)
 	return locateTransactionV1Envelope(v)
 }
 
+type TransactionSignatureTypeView []byte
+
+func (v TransactionSignatureTypeView) Value() (TransactionSignatureType, error) {
+	if len(v) < 4 {
+		return 0, viewErrShortBuffer(0, "need 4 bytes")
+	}
+	val := TransactionSignatureType(int32(binary.BigEndian.Uint32(v[:4])))
+	switch val {
+	case TransactionSignatureTypeTxSignatureLegacy, TransactionSignatureTypeTxSignatureEd25519:
+		return val, nil
+	default:
+		return 0, viewErrUnknownDiscriminant(0, int32(val))
+	}
+}
+func (v TransactionSignatureTypeView) size(_ int) (int, error) { return 4, nil }
+func (v TransactionSignatureTypeView) valid(_ int) (int, error) {
+	if _, err := v.Value(); err != nil {
+		return 0, err
+	}
+	return v.size(0)
+}
+func (v TransactionSignatureTypeView) MustValue() TransactionSignatureType { return must(v.Value()) }
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v TransactionSignatureTypeView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v TransactionSignatureTypeView) Copy() (TransactionSignatureTypeView, error) {
+	return viewCopy(v)
+}
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v TransactionSignatureTypeView) ValidateFull() error                    { return validate(v) }
+func (v TransactionSignatureTypeView) MustRaw() []byte                        { return must(v.Raw()) }
+func (v TransactionSignatureTypeView) MustCopy() TransactionSignatureTypeView { return must(v.Copy()) }
+
+type Ed25519KeyedSignatureSignatureOpaqueView []byte
+
+func (v Ed25519KeyedSignatureSignatureOpaqueView) Value() ([64]byte, error) {
+	var out [64]byte
+	if len(v) < 64 {
+		return out, viewErrShortBuffer(0, "need 64 bytes")
+	}
+	copy(out[:], []byte(v)[:64])
+	return out, nil
+}
+func (v Ed25519KeyedSignatureSignatureOpaqueView) size(_ int) (int, error) { return 64, nil }
+func (v Ed25519KeyedSignatureSignatureOpaqueView) valid(_ int) (int, error) {
+	if _, err := v.Value(); err != nil {
+		return 0, err
+	}
+	return v.size(0)
+}
+func (v Ed25519KeyedSignatureSignatureOpaqueView) MustValue() [64]byte { return must(v.Value()) }
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v Ed25519KeyedSignatureSignatureOpaqueView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v Ed25519KeyedSignatureSignatureOpaqueView) Copy() (Ed25519KeyedSignatureSignatureOpaqueView, error) {
+	return viewCopy(v)
+}
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v Ed25519KeyedSignatureSignatureOpaqueView) ValidateFull() error { return validate(v) }
+func (v Ed25519KeyedSignatureSignatureOpaqueView) MustRaw() []byte     { return must(v.Raw()) }
+func (v Ed25519KeyedSignatureSignatureOpaqueView) MustCopy() Ed25519KeyedSignatureSignatureOpaqueView {
+	return must(v.Copy())
+}
+
+type Ed25519KeyedSignatureView []byte
+
+func (v Ed25519KeyedSignatureView) size(_ int) (int, error) { return 96, nil }
+func (v Ed25519KeyedSignatureView) Ed25519() (Uint256View, error) {
+	if len(v) < 96 {
+		return nil, viewErrShortBuffer(0, "need 96 bytes")
+	}
+	return Uint256View(v[0:]), nil
+}
+func (v Ed25519KeyedSignatureView) MustEd25519() Uint256View { return must(v.Ed25519()) }
+func (v Ed25519KeyedSignatureView) Signature() (Ed25519KeyedSignatureSignatureOpaqueView, error) {
+	if len(v) < 96 {
+		return nil, viewErrShortBuffer(0, "need 96 bytes")
+	}
+	off := int64(0)
+	off += 32
+	if off > int64(len(v)) {
+		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	return Ed25519KeyedSignatureSignatureOpaqueView(v[off:]), nil
+}
+func (v Ed25519KeyedSignatureView) MustSignature() Ed25519KeyedSignatureSignatureOpaqueView {
+	return must(v.Signature())
+}
+func (v Ed25519KeyedSignatureView) valid(depth int) (int, error) {
+	if len(v) < 96 {
+		return 0, viewErrShortBuffer(0, "need 96 bytes")
+	}
+	off := int64(0)
+	{
+		sz, err := Uint256View(v[off:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	{
+		sz, err := Ed25519KeyedSignatureSignatureOpaqueView(v[off:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	return int(off), nil
+}
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v Ed25519KeyedSignatureView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v Ed25519KeyedSignatureView) Copy() (Ed25519KeyedSignatureView, error) { return viewCopy(v) }
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v Ed25519KeyedSignatureView) ValidateFull() error                 { return validate(v) }
+func (v Ed25519KeyedSignatureView) MustRaw() []byte                     { return must(v.Raw()) }
+func (v Ed25519KeyedSignatureView) MustCopy() Ed25519KeyedSignatureView { return must(v.Copy()) }
+
+// Ed25519KeyedSignatureFields is the located form of Ed25519KeyedSignatureView: every field trimmed to its exact wire extent, all found in one walk.
+type Ed25519KeyedSignatureFields struct {
+	View      Ed25519KeyedSignatureView
+	Ed25519   Uint256View
+	Signature Ed25519KeyedSignatureSignatureOpaqueView
+}
+
+func locateEd25519KeyedSignature(v Ed25519KeyedSignatureView) (Ed25519KeyedSignatureFields, error) {
+	var f Ed25519KeyedSignatureFields
+	if len(v) < 96 {
+		return f, viewErrShortBuffer(0, "need 96 bytes")
+	}
+	f.Ed25519 = Uint256View(v[0:32])
+	f.Signature = Ed25519KeyedSignatureSignatureOpaqueView(v[32:96])
+	f.View = Ed25519KeyedSignatureView(v[:96])
+	return f, nil
+}
+
+// Fields locates every field of this node in a single walk, each trimmed to its exact wire extent.
+func (v Ed25519KeyedSignatureView) Fields() (Ed25519KeyedSignatureFields, error) {
+	return locateEd25519KeyedSignature(v)
+}
+
+type TransactionSignatureView []byte
+
+func (v TransactionSignatureView) size(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	if len(v) < 4 {
+		return 0, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(TransactionSignatureTypeTxSignatureLegacy):
+		sz, err := DecoratedSignatureView(v[4:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	case int32(TransactionSignatureTypeTxSignatureEd25519):
+		sz, err := Ed25519KeyedSignatureView(v[4:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	default:
+		return 0, viewErrUnknownDiscriminant(0, disc)
+	}
+}
+func (v TransactionSignatureView) Type() (TransactionSignatureType, error) {
+	if len(v) < 4 {
+		return 0, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	val := TransactionSignatureType(int32(binary.BigEndian.Uint32(v[:4])))
+	switch val {
+	case TransactionSignatureTypeTxSignatureLegacy, TransactionSignatureTypeTxSignatureEd25519:
+		return val, nil
+	default:
+		return 0, viewErrUnknownDiscriminant(0, int32(val))
+	}
+}
+func (v TransactionSignatureView) MustType() TransactionSignatureType { return must(v.Type()) }
+func (v TransactionSignatureView) Legacy() (DecoratedSignatureView, error) {
+	if len(v) < 4 {
+		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(TransactionSignatureTypeTxSignatureLegacy):
+	default:
+		return nil, viewErrWrongDiscriminant(0, disc, int32(TransactionSignatureTypeTxSignatureLegacy))
+	}
+	return DecoratedSignatureView(v[4:]), nil
+}
+func (v TransactionSignatureView) MustLegacy() DecoratedSignatureView { return must(v.Legacy()) }
+func (v TransactionSignatureView) Ed25519() (Ed25519KeyedSignatureView, error) {
+	if len(v) < 4 {
+		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(TransactionSignatureTypeTxSignatureEd25519):
+	default:
+		return nil, viewErrWrongDiscriminant(0, disc, int32(TransactionSignatureTypeTxSignatureEd25519))
+	}
+	return Ed25519KeyedSignatureView(v[4:]), nil
+}
+func (v TransactionSignatureView) MustEd25519() Ed25519KeyedSignatureView { return must(v.Ed25519()) }
+func (v TransactionSignatureView) valid(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	if len(v) < 4 {
+		return 0, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(TransactionSignatureTypeTxSignatureLegacy):
+		sz, err := DecoratedSignatureView(v[4:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	case int32(TransactionSignatureTypeTxSignatureEd25519):
+		sz, err := Ed25519KeyedSignatureView(v[4:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	default:
+		return 0, viewErrUnknownDiscriminant(0, disc)
+	}
+}
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v TransactionSignatureView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v TransactionSignatureView) Copy() (TransactionSignatureView, error) { return viewCopy(v) }
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v TransactionSignatureView) ValidateFull() error                { return validate(v) }
+func (v TransactionSignatureView) MustRaw() []byte                    { return must(v.Raw()) }
+func (v TransactionSignatureView) MustCopy() TransactionSignatureView { return must(v.Copy()) }
+
+type TransactionV2EnvelopeSignaturesView []byte
+
+func (v TransactionV2EnvelopeSignaturesView) Count() (int, error) {
+	return arrayViewCountChecked([]byte(v), 20, 12)
+}
+func (v TransactionV2EnvelopeSignaturesView) size(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	count, err := arrayViewCount([]byte(v), 20)
+	if err != nil {
+		return 0, err
+	}
+	return arrayTraverse([]byte(v), count, 4, func(d []byte) (int, error) { return TransactionSignatureView(d).size(depth + 1) })
+}
+func (v TransactionV2EnvelopeSignaturesView) valid(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	count, err := arrayViewCount([]byte(v), 20)
+	if err != nil {
+		return 0, err
+	}
+	return arrayTraverse([]byte(v), count, 4, func(d []byte) (int, error) { return TransactionSignatureView(d).valid(depth + 1) })
+}
+func (v TransactionV2EnvelopeSignaturesView) At(i int) (TransactionSignatureView, error) {
+	var zero TransactionSignatureView
+	count, err := arrayViewCount([]byte(v), 20)
+	if err != nil {
+		return zero, err
+	}
+	if i < 0 || i >= count {
+		return zero, viewErrIndexOutOfRange(0, i, count)
+	}
+	off, err := arrayTraverse([]byte(v), i, 4, func(d []byte) (int, error) { return TransactionSignatureView(d).size(0) })
+	if err != nil {
+		return zero, err
+	}
+	if off >= len(v) {
+		return zero, viewErrShortBuffer(uint32(off), "element offset exceeds data")
+	}
+	return TransactionSignatureView(v[off:]), nil
+}
+func (v TransactionV2EnvelopeSignaturesView) Iter() iter.Seq2[TransactionSignatureView, error] {
+	return func(yield func(TransactionSignatureView, error) bool) {
+		var zero TransactionSignatureView
+		count, err := arrayViewCountChecked([]byte(v), 20, 12)
+		if err != nil {
+			yield(zero, err)
+			return
+		}
+		off := int64(4)
+		for k := 0; k < count; k++ {
+			if off >= int64(len(v)) {
+				yield(zero, viewErrShortBuffer(uint32(off), "element offset exceeds data"))
+				return
+			}
+			if !yield(TransactionSignatureView(v[int(off):]), nil) {
+				return
+			}
+			sz, err := TransactionSignatureView(v[int(off):]).size(0)
+			if err != nil {
+				yield(zero, err)
+				return
+			}
+			off += int64(sz)
+		}
+	}
+}
+func (v TransactionV2EnvelopeSignaturesView) All() ([]TransactionSignatureView, error) {
+	count, err := arrayViewCountChecked([]byte(v), 20, 12)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]TransactionSignatureView, 0, count)
+	off := int64(4)
+	for k := 0; k < count; k++ {
+		if off >= int64(len(v)) {
+			return nil, viewErrShortBuffer(uint32(off), "element offset exceeds data")
+		}
+		elem := TransactionSignatureView(v[int(off):])
+		sz, err := elem.size(0)
+		if err != nil {
+			return nil, err
+		}
+		if int(off)+sz > len(v) {
+			return nil, viewErrShortBuffer(uint32(off), "element extends beyond data")
+		}
+		result = append(result, elem[:sz])
+		off += int64(sz)
+	}
+	return result, nil
+}
+func (v TransactionV2EnvelopeSignaturesView) MustCount() int { return must(v.Count()) }
+func (v TransactionV2EnvelopeSignaturesView) MustAt(i int) TransactionSignatureView {
+	return must(v.At(i))
+}
+func (v TransactionV2EnvelopeSignaturesView) MustAll() []TransactionSignatureView {
+	return must(v.All())
+}
+func (v TransactionV2EnvelopeSignaturesView) MustIter() iter.Seq[TransactionSignatureView] {
+	return func(yield func(TransactionSignatureView) bool) {
+		for elem, err := range v.Iter() {
+			if err != nil {
+				panic(err)
+			}
+			if !yield(elem) {
+				return
+			}
+		}
+	}
+}
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v TransactionV2EnvelopeSignaturesView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v TransactionV2EnvelopeSignaturesView) Copy() (TransactionV2EnvelopeSignaturesView, error) {
+	return viewCopy(v)
+}
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v TransactionV2EnvelopeSignaturesView) ValidateFull() error { return validate(v) }
+func (v TransactionV2EnvelopeSignaturesView) MustRaw() []byte     { return must(v.Raw()) }
+func (v TransactionV2EnvelopeSignaturesView) MustCopy() TransactionV2EnvelopeSignaturesView {
+	return must(v.Copy())
+}
+
+type TransactionV2EnvelopeView []byte
+
+func (v TransactionV2EnvelopeView) size(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	off := int64(0)
+	if off > int64(len(v)) {
+		return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := TransactionView(v[off:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	if off > int64(len(v)) {
+		return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := TransactionV2EnvelopeSignaturesView(v[off:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	if off > int64(len(v)) {
+		return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	return int(off), nil
+}
+func (v TransactionV2EnvelopeView) Tx() (TransactionView, error) {
+	return TransactionView(v[0:]), nil
+}
+func (v TransactionV2EnvelopeView) MustTx() TransactionView { return must(v.Tx()) }
+func (v TransactionV2EnvelopeView) Signatures() (TransactionV2EnvelopeSignaturesView, error) {
+	off := int64(0)
+	if off > int64(len(v)) {
+		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := TransactionView(v[off:]).size(0)
+		if err != nil {
+			return nil, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	if off > int64(len(v)) {
+		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	return TransactionV2EnvelopeSignaturesView(v[off:]), nil
+}
+func (v TransactionV2EnvelopeView) MustSignatures() TransactionV2EnvelopeSignaturesView {
+	return must(v.Signatures())
+}
+func (v TransactionV2EnvelopeView) valid(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	off := int64(0)
+	{
+		sz, err := TransactionView(v[off:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	{
+		sz, err := TransactionV2EnvelopeSignaturesView(v[off:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	return int(off), nil
+}
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v TransactionV2EnvelopeView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v TransactionV2EnvelopeView) Copy() (TransactionV2EnvelopeView, error) { return viewCopy(v) }
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v TransactionV2EnvelopeView) ValidateFull() error                 { return validate(v) }
+func (v TransactionV2EnvelopeView) MustRaw() []byte                     { return must(v.Raw()) }
+func (v TransactionV2EnvelopeView) MustCopy() TransactionV2EnvelopeView { return must(v.Copy()) }
+
+// TransactionV2EnvelopeFields is the located form of TransactionV2EnvelopeView: every field trimmed to its exact wire extent, all found in one walk.
+type TransactionV2EnvelopeFields struct {
+	View       TransactionV2EnvelopeView
+	Tx         TransactionView
+	Signatures TransactionV2EnvelopeSignaturesView
+}
+
+func locateTransactionV2Envelope(v TransactionV2EnvelopeView) (TransactionV2EnvelopeFields, error) {
+	var f TransactionV2EnvelopeFields
+	off := int64(0)
+	if off > int64(len(v)) {
+		return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := TransactionView(v[off:]).size(0)
+		if err != nil {
+			return f, err
+		}
+		fsz := int64(sz)
+		if off+fsz > int64(len(v)) {
+			return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+		f.Tx = TransactionView(v[off : off+fsz])
+		off += fsz
+	}
+	if off > int64(len(v)) {
+		return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := TransactionV2EnvelopeSignaturesView(v[off:]).size(0)
+		if err != nil {
+			return f, err
+		}
+		fsz := int64(sz)
+		if off+fsz > int64(len(v)) {
+			return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+		f.Signatures = TransactionV2EnvelopeSignaturesView(v[off : off+fsz])
+		off += fsz
+	}
+	if off > int64(len(v)) {
+		return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	f.View = TransactionV2EnvelopeView(v[:off])
+	return f, nil
+}
+
+// Fields locates every field of this node in a single walk, each trimmed to its exact wire extent.
+func (v TransactionV2EnvelopeView) Fields() (TransactionV2EnvelopeFields, error) {
+	return locateTransactionV2Envelope(v)
+}
+
 type FeeBumpTransactionInnerTxView []byte
 
 func (v FeeBumpTransactionInnerTxView) size(depth int) (int, error) {
@@ -70160,6 +70715,15 @@ func (v FeeBumpTransactionInnerTxView) size(depth int) (int, error) {
 			return 0, viewErrShortBuffer(4, "arm exceeds data")
 		}
 		return 4 + sz, nil
+	case int32(EnvelopeTypeEnvelopeTypeTxV2):
+		sz, err := TransactionV2EnvelopeView(v[4:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, disc)
 	}
@@ -70170,7 +70734,7 @@ func (v FeeBumpTransactionInnerTxView) Type() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -70190,6 +70754,19 @@ func (v FeeBumpTransactionInnerTxView) V1() (TransactionV1EnvelopeView, error) {
 	return TransactionV1EnvelopeView(v[4:]), nil
 }
 func (v FeeBumpTransactionInnerTxView) MustV1() TransactionV1EnvelopeView { return must(v.V1()) }
+func (v FeeBumpTransactionInnerTxView) V2() (TransactionV2EnvelopeView, error) {
+	if len(v) < 4 {
+		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(EnvelopeTypeEnvelopeTypeTxV2):
+	default:
+		return nil, viewErrWrongDiscriminant(0, disc, int32(EnvelopeTypeEnvelopeTypeTxV2))
+	}
+	return TransactionV2EnvelopeView(v[4:]), nil
+}
+func (v FeeBumpTransactionInnerTxView) MustV2() TransactionV2EnvelopeView { return must(v.V2()) }
 func (v FeeBumpTransactionInnerTxView) valid(depth int) (int, error) {
 	if depth > maxDepth {
 		return 0, viewErrMaxDepth(0)
@@ -70201,6 +70778,15 @@ func (v FeeBumpTransactionInnerTxView) valid(depth int) (int, error) {
 	switch disc {
 	case int32(EnvelopeTypeEnvelopeTypeTx):
 		sz, err := TransactionV1EnvelopeView(v[4:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	case int32(EnvelopeTypeEnvelopeTypeTxV2):
+		sz, err := TransactionV2EnvelopeView(v[4:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70795,6 +71381,294 @@ func (v FeeBumpTransactionEnvelopeView) Fields() (FeeBumpTransactionEnvelopeFiel
 	return locateFeeBumpTransactionEnvelope(v)
 }
 
+type FeeBumpTransactionV2EnvelopeSignaturesView []byte
+
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) Count() (int, error) {
+	return arrayViewCountChecked([]byte(v), 20, 12)
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) size(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	count, err := arrayViewCount([]byte(v), 20)
+	if err != nil {
+		return 0, err
+	}
+	return arrayTraverse([]byte(v), count, 4, func(d []byte) (int, error) { return TransactionSignatureView(d).size(depth + 1) })
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) valid(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	count, err := arrayViewCount([]byte(v), 20)
+	if err != nil {
+		return 0, err
+	}
+	return arrayTraverse([]byte(v), count, 4, func(d []byte) (int, error) { return TransactionSignatureView(d).valid(depth + 1) })
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) At(i int) (TransactionSignatureView, error) {
+	var zero TransactionSignatureView
+	count, err := arrayViewCount([]byte(v), 20)
+	if err != nil {
+		return zero, err
+	}
+	if i < 0 || i >= count {
+		return zero, viewErrIndexOutOfRange(0, i, count)
+	}
+	off, err := arrayTraverse([]byte(v), i, 4, func(d []byte) (int, error) { return TransactionSignatureView(d).size(0) })
+	if err != nil {
+		return zero, err
+	}
+	if off >= len(v) {
+		return zero, viewErrShortBuffer(uint32(off), "element offset exceeds data")
+	}
+	return TransactionSignatureView(v[off:]), nil
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) Iter() iter.Seq2[TransactionSignatureView, error] {
+	return func(yield func(TransactionSignatureView, error) bool) {
+		var zero TransactionSignatureView
+		count, err := arrayViewCountChecked([]byte(v), 20, 12)
+		if err != nil {
+			yield(zero, err)
+			return
+		}
+		off := int64(4)
+		for k := 0; k < count; k++ {
+			if off >= int64(len(v)) {
+				yield(zero, viewErrShortBuffer(uint32(off), "element offset exceeds data"))
+				return
+			}
+			if !yield(TransactionSignatureView(v[int(off):]), nil) {
+				return
+			}
+			sz, err := TransactionSignatureView(v[int(off):]).size(0)
+			if err != nil {
+				yield(zero, err)
+				return
+			}
+			off += int64(sz)
+		}
+	}
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) All() ([]TransactionSignatureView, error) {
+	count, err := arrayViewCountChecked([]byte(v), 20, 12)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]TransactionSignatureView, 0, count)
+	off := int64(4)
+	for k := 0; k < count; k++ {
+		if off >= int64(len(v)) {
+			return nil, viewErrShortBuffer(uint32(off), "element offset exceeds data")
+		}
+		elem := TransactionSignatureView(v[int(off):])
+		sz, err := elem.size(0)
+		if err != nil {
+			return nil, err
+		}
+		if int(off)+sz > len(v) {
+			return nil, viewErrShortBuffer(uint32(off), "element extends beyond data")
+		}
+		result = append(result, elem[:sz])
+		off += int64(sz)
+	}
+	return result, nil
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) MustCount() int { return must(v.Count()) }
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) MustAt(i int) TransactionSignatureView {
+	return must(v.At(i))
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) MustAll() []TransactionSignatureView {
+	return must(v.All())
+}
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) MustIter() iter.Seq[TransactionSignatureView] {
+	return func(yield func(TransactionSignatureView) bool) {
+		for elem, err := range v.Iter() {
+			if err != nil {
+				panic(err)
+			}
+			if !yield(elem) {
+				return
+			}
+		}
+	}
+}
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) Copy() (FeeBumpTransactionV2EnvelopeSignaturesView, error) {
+	return viewCopy(v)
+}
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) ValidateFull() error { return validate(v) }
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) MustRaw() []byte     { return must(v.Raw()) }
+func (v FeeBumpTransactionV2EnvelopeSignaturesView) MustCopy() FeeBumpTransactionV2EnvelopeSignaturesView {
+	return must(v.Copy())
+}
+
+type FeeBumpTransactionV2EnvelopeView []byte
+
+func (v FeeBumpTransactionV2EnvelopeView) size(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	off := int64(0)
+	if off > int64(len(v)) {
+		return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := FeeBumpTransactionView(v[off:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	if off > int64(len(v)) {
+		return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := FeeBumpTransactionV2EnvelopeSignaturesView(v[off:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	if off > int64(len(v)) {
+		return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	return int(off), nil
+}
+func (v FeeBumpTransactionV2EnvelopeView) Tx() (FeeBumpTransactionView, error) {
+	return FeeBumpTransactionView(v[0:]), nil
+}
+func (v FeeBumpTransactionV2EnvelopeView) MustTx() FeeBumpTransactionView { return must(v.Tx()) }
+func (v FeeBumpTransactionV2EnvelopeView) Signatures() (FeeBumpTransactionV2EnvelopeSignaturesView, error) {
+	off := int64(0)
+	if off > int64(len(v)) {
+		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := FeeBumpTransactionView(v[off:]).size(0)
+		if err != nil {
+			return nil, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	if off > int64(len(v)) {
+		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	return FeeBumpTransactionV2EnvelopeSignaturesView(v[off:]), nil
+}
+func (v FeeBumpTransactionV2EnvelopeView) MustSignatures() FeeBumpTransactionV2EnvelopeSignaturesView {
+	return must(v.Signatures())
+}
+func (v FeeBumpTransactionV2EnvelopeView) valid(depth int) (int, error) {
+	if depth > maxDepth {
+		return 0, viewErrMaxDepth(0)
+	}
+	off := int64(0)
+	{
+		sz, err := FeeBumpTransactionView(v[off:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	{
+		sz, err := FeeBumpTransactionV2EnvelopeSignaturesView(v[off:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		off += int64(sz)
+		if off > int64(len(v)) {
+			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+	}
+	return int(off), nil
+}
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v FeeBumpTransactionV2EnvelopeView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v FeeBumpTransactionV2EnvelopeView) Copy() (FeeBumpTransactionV2EnvelopeView, error) {
+	return viewCopy(v)
+}
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v FeeBumpTransactionV2EnvelopeView) ValidateFull() error { return validate(v) }
+func (v FeeBumpTransactionV2EnvelopeView) MustRaw() []byte     { return must(v.Raw()) }
+func (v FeeBumpTransactionV2EnvelopeView) MustCopy() FeeBumpTransactionV2EnvelopeView {
+	return must(v.Copy())
+}
+
+// FeeBumpTransactionV2EnvelopeFields is the located form of FeeBumpTransactionV2EnvelopeView: every field trimmed to its exact wire extent, all found in one walk.
+type FeeBumpTransactionV2EnvelopeFields struct {
+	View       FeeBumpTransactionV2EnvelopeView
+	Tx         FeeBumpTransactionView
+	Signatures FeeBumpTransactionV2EnvelopeSignaturesView
+}
+
+func locateFeeBumpTransactionV2Envelope(v FeeBumpTransactionV2EnvelopeView) (FeeBumpTransactionV2EnvelopeFields, error) {
+	var f FeeBumpTransactionV2EnvelopeFields
+	off := int64(0)
+	if off > int64(len(v)) {
+		return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := FeeBumpTransactionView(v[off:]).size(0)
+		if err != nil {
+			return f, err
+		}
+		fsz := int64(sz)
+		if off+fsz > int64(len(v)) {
+			return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+		f.Tx = FeeBumpTransactionView(v[off : off+fsz])
+		off += fsz
+	}
+	if off > int64(len(v)) {
+		return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	{
+		sz, err := FeeBumpTransactionV2EnvelopeSignaturesView(v[off:]).size(0)
+		if err != nil {
+			return f, err
+		}
+		fsz := int64(sz)
+		if off+fsz > int64(len(v)) {
+			return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+		}
+		f.Signatures = FeeBumpTransactionV2EnvelopeSignaturesView(v[off : off+fsz])
+		off += fsz
+	}
+	if off > int64(len(v)) {
+		return f, viewErrShortBuffer(uint32(off), "field offset exceeds data")
+	}
+	f.View = FeeBumpTransactionV2EnvelopeView(v[:off])
+	return f, nil
+}
+
+// Fields locates every field of this node in a single walk, each trimmed to its exact wire extent.
+func (v FeeBumpTransactionV2EnvelopeView) Fields() (FeeBumpTransactionV2EnvelopeFields, error) {
+	return locateFeeBumpTransactionV2Envelope(v)
+}
+
 type TransactionEnvelopeView []byte
 
 func (v TransactionEnvelopeView) size(depth int) (int, error) {
@@ -70833,6 +71707,24 @@ func (v TransactionEnvelopeView) size(depth int) (int, error) {
 			return 0, viewErrShortBuffer(4, "arm exceeds data")
 		}
 		return 4 + sz, nil
+	case int32(EnvelopeTypeEnvelopeTypeTxV2):
+		sz, err := TransactionV2EnvelopeView(v[4:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	case int32(EnvelopeTypeEnvelopeTypeTxFeeBumpV2):
+		sz, err := FeeBumpTransactionV2EnvelopeView(v[4:]).size(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, disc)
 	}
@@ -70843,7 +71735,7 @@ func (v TransactionEnvelopeView) Type() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -70891,6 +71783,34 @@ func (v TransactionEnvelopeView) FeeBump() (FeeBumpTransactionEnvelopeView, erro
 func (v TransactionEnvelopeView) MustFeeBump() FeeBumpTransactionEnvelopeView {
 	return must(v.FeeBump())
 }
+func (v TransactionEnvelopeView) V2() (TransactionV2EnvelopeView, error) {
+	if len(v) < 4 {
+		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(EnvelopeTypeEnvelopeTypeTxV2):
+	default:
+		return nil, viewErrWrongDiscriminant(0, disc, int32(EnvelopeTypeEnvelopeTypeTxV2))
+	}
+	return TransactionV2EnvelopeView(v[4:]), nil
+}
+func (v TransactionEnvelopeView) MustV2() TransactionV2EnvelopeView { return must(v.V2()) }
+func (v TransactionEnvelopeView) FeeBumpV2() (FeeBumpTransactionV2EnvelopeView, error) {
+	if len(v) < 4 {
+		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(EnvelopeTypeEnvelopeTypeTxFeeBumpV2):
+	default:
+		return nil, viewErrWrongDiscriminant(0, disc, int32(EnvelopeTypeEnvelopeTypeTxFeeBumpV2))
+	}
+	return FeeBumpTransactionV2EnvelopeView(v[4:]), nil
+}
+func (v TransactionEnvelopeView) MustFeeBumpV2() FeeBumpTransactionV2EnvelopeView {
+	return must(v.FeeBumpV2())
+}
 func (v TransactionEnvelopeView) valid(depth int) (int, error) {
 	if depth > maxDepth {
 		return 0, viewErrMaxDepth(0)
@@ -70920,6 +71840,24 @@ func (v TransactionEnvelopeView) valid(depth int) (int, error) {
 		return 4 + sz, nil
 	case int32(EnvelopeTypeEnvelopeTypeTxFeeBump):
 		sz, err := FeeBumpTransactionEnvelopeView(v[4:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	case int32(EnvelopeTypeEnvelopeTypeTxV2):
+		sz, err := TransactionV2EnvelopeView(v[4:]).valid(depth + 1)
+		if err != nil {
+			return 0, err
+		}
+		if 4+sz > len(v) {
+			return 0, viewErrShortBuffer(4, "arm exceeds data")
+		}
+		return 4 + sz, nil
+	case int32(EnvelopeTypeEnvelopeTypeTxFeeBumpV2):
+		sz, err := FeeBumpTransactionV2EnvelopeView(v[4:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70982,7 +71920,7 @@ func (v TransactionSignaturePayloadTaggedTransactionView) Type() (EnvelopeType, 
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
