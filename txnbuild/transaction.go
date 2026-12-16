@@ -188,6 +188,25 @@ func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, kps ...*keypa
 	return out, nil
 }
 
+func mlDsa65Signatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) ([]xdr.TransactionSignature, error) {
+	if e.Type != xdr.EnvelopeTypeEnvelopeTypeTxV2 && e.Type != xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
+		return nil, errors.Errorf("ML-DSA signatures require a V2 envelope, not %s", e.Type)
+	}
+	h, err := network.HashTransactionInEnvelope(e, networkStr)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to hash transaction")
+	}
+	out := make([]xdr.TransactionSignature, 0, len(keys))
+	for _, k := range keys {
+		sig, err := k.SignScoped(networkStr, h, scope)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to sign transaction")
+		}
+		out = append(out, sig)
+	}
+	return out, nil
+}
+
 // setEnvelopeSignatures returns e with its signature list replaced by sigs.
 // Only V2 envelopes can hold keyed signatures.
 func setEnvelopeSignatures(e xdr.TransactionEnvelope, sigs []xdr.TransactionSignature) (xdr.TransactionEnvelope, error) {
@@ -375,6 +394,17 @@ func (t *Transaction) Sign(network string, kps ...*keypair.Full) (*Transaction, 
 // keypairs. The transaction must have a V2 envelope.
 func (t *Transaction) SignKeyed(network string, kps ...*keypair.Full) (*Transaction, error) {
 	sigs, err := keyedSignatures(t.envelope, network, kps...)
+	if err != nil {
+		return nil, err
+	}
+	return t.addSignatures(sigs...)
+}
+
+// SignMlDsa65 returns a new Transaction instance which extends the current
+// instance with CAP-0092 ML-DSA-65 signatures for scope. The transaction must
+// have a V2 envelope.
+func (t *Transaction) SignMlDsa65(network string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) (*Transaction, error) {
+	sigs, err := mlDsa65Signatures(t.envelope, network, scope, keys...)
 	if err != nil {
 		return nil, err
 	}
@@ -603,6 +633,17 @@ func (t *FeeBumpTransaction) Sign(network string, kps ...*keypair.Full) (*FeeBum
 // the given keypairs. The fee bump must have a V2 envelope.
 func (t *FeeBumpTransaction) SignKeyed(network string, kps ...*keypair.Full) (*FeeBumpTransaction, error) {
 	sigs, err := keyedSignatures(t.envelope, network, kps...)
+	if err != nil {
+		return nil, err
+	}
+	return t.addSignatures(sigs...)
+}
+
+// SignMlDsa65 returns a new FeeBumpTransaction instance which extends the
+// current instance with CAP-0092 ML-DSA-65 signatures for scope over the fee
+// bump hash. The fee bump must have a V2 envelope.
+func (t *FeeBumpTransaction) SignMlDsa65(network string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) (*FeeBumpTransaction, error) {
+	sigs, err := mlDsa65Signatures(t.envelope, network, scope, keys...)
 	if err != nil {
 		return nil, err
 	}
