@@ -77,13 +77,6 @@ func concatSignatures(
 	return extended, nil
 }
 
-func concatSignatureDecorated(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignature, newSignatures []xdr.DecoratedSignature) ([]xdr.DecoratedSignature, error) {
-	extended := make([]xdr.DecoratedSignature, len(signatures)+len(newSignatures))
-	copy(extended, signatures)
-	copy(extended[len(signatures):], newSignatures)
-	return extended, nil
-}
-
 func concatSignatureBase64(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignature, networkStr, publicKey, signature string) ([]xdr.DecoratedSignature, error) {
 	if signature == "" {
 		return nil, errors.New("signature not presented")
@@ -161,18 +154,90 @@ func concatHashX(signatures []xdr.DecoratedSignature, preimage []byte) ([]xdr.De
 	return append(extended, sig), nil
 }
 
-func marshallBinary(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignature) ([]byte, error) {
+func legacySignatures(sigs []xdr.DecoratedSignature) []xdr.TransactionSignature {
+	out := make([]xdr.TransactionSignature, len(sigs))
+	for i, sig := range sigs {
+		out[i] = xdr.NewLegacyTransactionSignature(sig)
+	}
+	return out
+}
+
+func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, kps ...*keypair.Full) ([]xdr.TransactionSignature, error) {
+	if e.Type != xdr.EnvelopeTypeEnvelopeTypeTxV2 && e.Type != xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
+		return nil, errors.Errorf("keyed signatures require a V2 envelope, not %s", e.Type)
+	}
+	h, err := network.HashTransactionInEnvelope(e, networkStr)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to hash transaction")
+	}
+	out := make([]xdr.TransactionSignature, 0, len(kps))
+	for _, kp := range kps {
+		sig, err := kp.Sign(h[:])
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to sign transaction")
+		}
+		key, err := strkey.Decode(strkey.VersionByteAccountID, kp.Address())
+		if err != nil {
+			return nil, err
+		}
+		var keyed xdr.Ed25519KeyedSignature
+		copy(keyed.Ed25519[:], key)
+		copy(keyed.Signature[:], sig)
+		out = append(out, xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureEd25519, Ed25519: &keyed})
+	}
+	return out, nil
+}
+
+// setEnvelopeSignatures returns e with its signature list replaced by sigs.
+// Only V2 envelopes can hold keyed signatures.
+func setEnvelopeSignatures(e xdr.TransactionEnvelope, sigs []xdr.TransactionSignature) (xdr.TransactionEnvelope, error) {
+	switch e.Type {
+	case xdr.EnvelopeTypeEnvelopeTypeTxV2:
+		v2 := *e.V2
+		v2.Signatures = sigs
+		e.V2 = &v2
+		return e, nil
+	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
+		fb := *e.FeeBumpV2
+		fb.Signatures = sigs
+		e.FeeBumpV2 = &fb
+		return e, nil
+	}
+	var decorated []xdr.DecoratedSignature
+	if sigs != nil {
+		decorated = make([]xdr.DecoratedSignature, len(sigs))
+		for i, sig := range sigs {
+			if sig.Type != xdr.TransactionSignatureTypeTxSignatureLegacy {
+				return e, errors.Errorf("%s envelopes cannot hold keyed signatures", e.Type)
+			}
+			decorated[i] = *sig.Legacy
+		}
+	}
 	switch e.Type {
 	case xdr.EnvelopeTypeEnvelopeTypeTx:
-		e.V1.Signatures = signatures
+		v1 := *e.V1
+		v1.Signatures = decorated
+		e.V1 = &v1
 	case xdr.EnvelopeTypeEnvelopeTypeTxV0:
-		e.V0.Signatures = signatures
+		v0 := *e.V0
+		v0.Signatures = decorated
+		e.V0 = &v0
 	case xdr.EnvelopeTypeEnvelopeTypeTxFeeBump:
-		e.FeeBump.Signatures = signatures
+		fb := *e.FeeBump
+		fb.Signatures = decorated
+		e.FeeBump = &fb
 	default:
-		panic("invalid transaction type: " + e.Type.String())
+		return e, errors.Errorf("invalid transaction type: %s", e.Type)
 	}
+	return e, nil
+}
 
+func appendSignatures(existing, added []xdr.TransactionSignature) []xdr.TransactionSignature {
+	all := make([]xdr.TransactionSignature, 0, len(existing)+len(added))
+	return append(append(all, existing...), added...)
+}
+
+func marshallBinary(e xdr.TransactionEnvelope) ([]byte, error) {
 	var txBytes bytes.Buffer
 	_, err := xdr.Marshal(&txBytes, e)
 	if err != nil {
@@ -181,8 +246,8 @@ func marshallBinary(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignatu
 	return txBytes.Bytes(), nil
 }
 
-func marshallBase64(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignature) (string, error) {
-	binary, err := marshallBinary(e, signatures)
+func marshallBase64(e xdr.TransactionEnvelope) (string, error) {
+	binary, err := marshallBinary(e)
 	if err != nil {
 		return "", errors.Wrap(err, "failed to get XDR bytestring")
 	}
@@ -190,8 +255,8 @@ func marshallBase64(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignatu
 	return base64.StdEncoding.EncodeToString(binary), nil
 }
 
-func marshallBase64Bytes(e xdr.TransactionEnvelope, signatures []xdr.DecoratedSignature) ([]byte, error) {
-	binary, err := marshallBinary(e, signatures)
+func marshallBase64Bytes(e xdr.TransactionEnvelope) ([]byte, error) {
+	binary, err := marshallBinary(e)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get XDR bytestring")
 	}
@@ -254,8 +319,17 @@ func (t *Transaction) Operations() []Operation {
 
 // Signatures returns the list of signatures attached to this transaction.
 // The contents of the returned slice should not be modified.
+// For a V2 envelope keyed signatures appear hinted by their key; see
+// TransactionSignatures.
 func (t *Transaction) Signatures() []xdr.DecoratedSignature {
 	return t.envelope.Signatures()
+}
+
+// TransactionSignatures returns the signatures attached to this transaction;
+// those of a V0/V1 envelope are TX_SIGNATURE_LEGACY.
+// The contents of the returned slice should not be modified.
+func (t *Transaction) TransactionSignatures() []xdr.TransactionSignature {
+	return t.envelope.TransactionSignatures()
 }
 
 // Hash returns the network specific hash of this transaction
@@ -270,36 +344,41 @@ func (t *Transaction) HashHex(network string) (string, error) {
 	return hashHex(t.envelope, network)
 }
 
-func (t *Transaction) clone(signatures []xdr.DecoratedSignature) *Transaction {
+func (t *Transaction) withSignatures(sigs []xdr.TransactionSignature) (*Transaction, error) {
+	env, err := setEnvelopeSignatures(t.envelope, sigs)
+	if err != nil {
+		return nil, err
+	}
 	newTx := new(Transaction)
 	*newTx = *t
-	newTx.envelope = t.envelope
+	newTx.envelope = env
+	return newTx, nil
+}
 
-	switch newTx.envelope.Type {
-	case xdr.EnvelopeTypeEnvelopeTypeTx:
-		newTx.envelope.V1 = new(xdr.TransactionV1Envelope)
-		*newTx.envelope.V1 = *t.envelope.V1
-		newTx.envelope.V1.Signatures = signatures
-	case xdr.EnvelopeTypeEnvelopeTypeTxV0:
-		newTx.envelope.V0 = new(xdr.TransactionV0Envelope)
-		*newTx.envelope.V0 = *t.envelope.V0
-		newTx.envelope.V0.Signatures = signatures
-	default:
-		panic("invalid transaction type: " + newTx.envelope.Type.String())
-	}
-
-	return newTx
+func (t *Transaction) addSignatures(sigs ...xdr.TransactionSignature) (*Transaction, error) {
+	return t.withSignatures(appendSignatures(t.TransactionSignatures(), sigs))
 }
 
 // Sign returns a new Transaction instance which extends the current instance
 // with additional signatures derived from the given list of keypair instances.
 func (t *Transaction) Sign(network string, kps ...*keypair.Full) (*Transaction, error) {
-	extendedSignatures, err := concatSignatures(t.envelope, network, t.Signatures(), kps...)
+	sigs, err := concatSignatures(t.envelope, network, nil, kps...)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.clone(extendedSignatures), nil
+	return t.addSignatures(legacySignatures(sigs)...)
+}
+
+// SignKeyed returns a new Transaction instance which extends the current
+// instance with keyed (TX_SIGNATURE_ED25519) signatures derived from the given
+// keypairs. The transaction must have a V2 envelope.
+func (t *Transaction) SignKeyed(network string, kps ...*keypair.Full) (*Transaction, error) {
+	sigs, err := keyedSignatures(t.envelope, network, kps...)
+	if err != nil {
+		return nil, err
+	}
+	return t.addSignatures(sigs...)
 }
 
 // SignWithKeyString returns a new Transaction instance which extends the current instance
@@ -316,40 +395,42 @@ func (t *Transaction) SignWithKeyString(network string, keys ...string) (*Transa
 // with HashX signature type.
 // See description here: https://developers.stellar.org/docs/glossary/multisig/#hashx
 func (t *Transaction) SignHashX(preimage []byte) (*Transaction, error) {
-	extendedSignatures, err := concatHashX(t.Signatures(), preimage)
+	sigs, err := concatHashX(nil, preimage)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.clone(extendedSignatures), nil
+	return t.addSignatures(legacySignatures(sigs)...)
 }
 
 // ClearSignatures returns a new Transaction instance which extends the current instance
 // with signatures removed.
 func (t *Transaction) ClearSignatures() (*Transaction, error) {
-	return t.clone(nil), nil
+	return t.withSignatures(nil)
 }
 
 // AddSignatureDecorated returns a new Transaction instance which extends the current instance
 // with an additional decorated signature(s).
 func (t *Transaction) AddSignatureDecorated(signature ...xdr.DecoratedSignature) (*Transaction, error) {
-	extendedSignatures, err := concatSignatureDecorated(t.envelope, t.Signatures(), signature)
-	if err != nil {
-		return nil, err
-	}
+	return t.addSignatures(legacySignatures(signature)...)
+}
 
-	return t.clone(extendedSignatures), nil
+// AddTransactionSignature returns a new Transaction instance which extends the
+// current instance with the given signatures. Keyed signatures require a V2
+// envelope.
+func (t *Transaction) AddTransactionSignature(signature ...xdr.TransactionSignature) (*Transaction, error) {
+	return t.addSignatures(signature...)
 }
 
 // AddSignatureBase64 returns a new Transaction instance which extends the current instance
 // with an additional signature derived from the given base64-encoded signature.
 func (t *Transaction) AddSignatureBase64(network, publicKey, signature string) (*Transaction, error) {
-	extendedSignatures, err := concatSignatureBase64(t.envelope, t.Signatures(), network, publicKey, signature)
+	sigs, err := concatSignatureBase64(t.envelope, nil, network, publicKey, signature)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.clone(extendedSignatures), nil
+	return t.addSignatures(legacySignatures(sigs)...)
 }
 
 // ToXDR returns the a xdr.TransactionEnvelope which is equivalent to this transaction.
@@ -361,12 +442,12 @@ func (t *Transaction) ToXDR() xdr.TransactionEnvelope {
 
 // MarshalBinary returns the binary XDR representation of the transaction envelope.
 func (t *Transaction) MarshalBinary() ([]byte, error) {
-	return marshallBinary(t.envelope, t.Signatures())
+	return marshallBinary(t.envelope)
 }
 
 // MarshalText returns the base64 XDR representation of the transaction envelope.
 func (t *Transaction) MarshalText() ([]byte, error) {
-	return marshallBase64Bytes(t.envelope, t.Signatures())
+	return marshallBase64Bytes(t.envelope)
 }
 
 // UnmarshalText consumes into the value the base64 XDR representation of the
@@ -386,7 +467,7 @@ func (t *Transaction) UnmarshalText(b []byte) error {
 
 // Base64 returns the base 64 XDR representation of the transaction envelope.
 func (t *Transaction) Base64() (string, error) {
-	return marshallBase64(t.envelope, t.Signatures())
+	return marshallBase64(t.envelope)
 }
 
 // ToGenericTransaction creates a GenericTransaction containing the Transaction.
@@ -472,6 +553,13 @@ func (t *FeeBumpTransaction) Signatures() []xdr.DecoratedSignature {
 	return t.envelope.FeeBumpSignatures()
 }
 
+// TransactionSignatures returns the signatures attached to this fee bump
+// transaction; those of a TX_FEE_BUMP envelope are TX_SIGNATURE_LEGACY.
+// The contents of the returned slice should not be modified.
+func (t *FeeBumpTransaction) TransactionSignatures() []xdr.TransactionSignature {
+	return t.envelope.FeeBumpTransactionSignatures()
+}
+
 // Hash returns the network specific hash of this transaction
 // encoded as a byte array.
 func (t *FeeBumpTransaction) Hash(networkStr string) ([32]byte, error) {
@@ -484,24 +572,41 @@ func (t *FeeBumpTransaction) HashHex(network string) (string, error) {
 	return hashHex(t.envelope, network)
 }
 
-func (t *FeeBumpTransaction) clone(signatures []xdr.DecoratedSignature) *FeeBumpTransaction {
+func (t *FeeBumpTransaction) withSignatures(sigs []xdr.TransactionSignature) (*FeeBumpTransaction, error) {
+	env, err := setEnvelopeSignatures(t.envelope, sigs)
+	if err != nil {
+		return nil, err
+	}
 	newTx := new(FeeBumpTransaction)
 	*newTx = *t
-	newTx.envelope.FeeBump = new(xdr.FeeBumpTransactionEnvelope)
-	*newTx.envelope.FeeBump = *t.envelope.FeeBump
-	newTx.envelope.FeeBump.Signatures = signatures
-	return newTx
+	newTx.envelope = env
+	return newTx, nil
+}
+
+func (t *FeeBumpTransaction) addSignatures(sigs ...xdr.TransactionSignature) (*FeeBumpTransaction, error) {
+	return t.withSignatures(appendSignatures(t.TransactionSignatures(), sigs))
 }
 
 // Sign returns a new FeeBumpTransaction instance which extends the current instance
 // with additional signatures derived from the given list of keypair instances.
 func (t *FeeBumpTransaction) Sign(network string, kps ...*keypair.Full) (*FeeBumpTransaction, error) {
-	extendedSignatures, err := concatSignatures(t.envelope, network, t.Signatures(), kps...)
+	sigs, err := concatSignatures(t.envelope, network, nil, kps...)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.clone(extendedSignatures), nil
+	return t.addSignatures(legacySignatures(sigs)...)
+}
+
+// SignKeyed returns a new FeeBumpTransaction instance which extends the
+// current instance with keyed (TX_SIGNATURE_ED25519) signatures derived from
+// the given keypairs. The fee bump must have a V2 envelope.
+func (t *FeeBumpTransaction) SignKeyed(network string, kps ...*keypair.Full) (*FeeBumpTransaction, error) {
+	sigs, err := keyedSignatures(t.envelope, network, kps...)
+	if err != nil {
+		return nil, err
+	}
+	return t.addSignatures(sigs...)
 }
 
 // SignWithKeyString returns a new FeeBumpTransaction instance which extends the current instance
@@ -518,40 +623,42 @@ func (t *FeeBumpTransaction) SignWithKeyString(network string, keys ...string) (
 // with HashX signature type.
 // See description here: https://developers.stellar.org/docs/glossary/multisig/#hashx
 func (t *FeeBumpTransaction) SignHashX(preimage []byte) (*FeeBumpTransaction, error) {
-	extendedSignatures, err := concatHashX(t.Signatures(), preimage)
+	sigs, err := concatHashX(nil, preimage)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.clone(extendedSignatures), nil
+	return t.addSignatures(legacySignatures(sigs)...)
 }
 
 // ClearSignatures returns a new Transaction instance which extends the current instance
 // with signatures removed.
 func (t *FeeBumpTransaction) ClearSignatures() (*FeeBumpTransaction, error) {
-	return t.clone(nil), nil
+	return t.withSignatures(nil)
 }
 
 // AddSignatureDecorated returns a new FeeBumpTransaction instance which extends the current instance
 // with an additional decorated signature(s).
 func (t *FeeBumpTransaction) AddSignatureDecorated(signature ...xdr.DecoratedSignature) (*FeeBumpTransaction, error) {
-	extendedSignatures, err := concatSignatureDecorated(t.envelope, t.Signatures(), signature)
-	if err != nil {
-		return nil, err
-	}
+	return t.addSignatures(legacySignatures(signature)...)
+}
 
-	return t.clone(extendedSignatures), nil
+// AddTransactionSignature returns a new FeeBumpTransaction instance which
+// extends the current instance with the given signatures. Keyed signatures
+// require a V2 envelope.
+func (t *FeeBumpTransaction) AddTransactionSignature(signature ...xdr.TransactionSignature) (*FeeBumpTransaction, error) {
+	return t.addSignatures(signature...)
 }
 
 // AddSignatureBase64 returns a new FeeBumpTransaction instance which extends the current instance
 // with an additional signature derived from the given base64-encoded signature.
 func (t *FeeBumpTransaction) AddSignatureBase64(network, publicKey, signature string) (*FeeBumpTransaction, error) {
-	extendedSignatures, err := concatSignatureBase64(t.envelope, t.Signatures(), network, publicKey, signature)
+	sigs, err := concatSignatureBase64(t.envelope, nil, network, publicKey, signature)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.clone(extendedSignatures), nil
+	return t.addSignatures(legacySignatures(sigs)...)
 }
 
 // ToXDR returns the a xdr.TransactionEnvelope which is equivalent to this transaction.
@@ -563,13 +670,13 @@ func (t *FeeBumpTransaction) ToXDR() xdr.TransactionEnvelope {
 
 // MarshalBinary returns the binary XDR representation of the transaction envelope.
 func (t *FeeBumpTransaction) MarshalBinary() ([]byte, error) {
-	return marshallBinary(t.envelope, t.Signatures())
+	return marshallBinary(t.envelope)
 }
 
 // MarshalText returns the base64 XDR representation of the transaction
 // envelope.
 func (t *FeeBumpTransaction) MarshalText() ([]byte, error) {
-	return marshallBase64Bytes(t.envelope, t.Signatures())
+	return marshallBase64Bytes(t.envelope)
 }
 
 // UnmarshalText consumes into the value the base64 XDR representation of the
@@ -589,7 +696,7 @@ func (t *FeeBumpTransaction) UnmarshalText(b []byte) error {
 
 // Base64 returns the base 64 XDR representation of the transaction envelope.
 func (t *FeeBumpTransaction) Base64() (string, error) {
-	return marshallBase64(t.envelope, t.Signatures())
+	return marshallBase64(t.envelope)
 }
 
 // ToGenericTransaction creates a GenericTransaction containing the
@@ -728,10 +835,7 @@ func transactionFromParsedXDR(xdrEnv xdr.TransactionEnvelope) (*GenericTransacti
 
 	if xdrEnv.IsFeeBump() {
 		var innerTx *GenericTransaction
-		innerTx, err = transactionFromParsedXDR(xdr.TransactionEnvelope{
-			Type: xdr.EnvelopeTypeEnvelopeTypeTx,
-			V1:   xdrEnv.FeeBump.Tx.InnerTx.V1,
-		})
+		innerTx, err = transactionFromParsedXDR(xdrEnv.FeeBumpInnerEnvelope())
 		if err != nil {
 			return newTx, errors.New("could not parse inner transaction")
 		}
@@ -786,9 +890,9 @@ func transactionFromParsedXDR(xdrEnv xdr.TransactionEnvelope) (*GenericTransacti
 			return nil, err
 		}
 		// if it's a soroban transaction, and we found a InvokeHostFunction operation.
-		if xdrEnv.V1 != nil && xdrEnv.V1.Tx.Ext.V != 0 {
+		if txXDR, ok := xdrEnv.Transaction(); ok && txXDR.Ext.V != 0 {
 			if invoke, ok := newOp.(*InvokeHostFunction); ok {
-				invoke.Ext = xdrEnv.V1.Tx.Ext
+				invoke.Ext = txXDR.Ext
 			}
 		}
 		newTx.simple.operations = append(newTx.simple.operations, newOp)
@@ -806,6 +910,9 @@ type TransactionParams struct {
 	BaseFee              int64
 	Memo                 Memo
 	Preconditions        Preconditions
+	// V2Envelope builds an ENVELOPE_TYPE_TX_V2 envelope, which can carry keyed
+	// signatures (SignKeyed). Only valid from protocol 31.
+	V2Envelope bool
 }
 
 // NewTransaction returns a new Transaction instance
@@ -925,6 +1032,12 @@ func NewTransaction(params TransactionParams) (*Transaction, error) {
 	tx.maxFee = int64(totalFee)
 	envelope.V1.Tx.Fee = xdr.Uint32(totalFee)
 
+	if params.V2Envelope {
+		envelope = xdr.TransactionEnvelope{
+			Type: xdr.EnvelopeTypeEnvelopeTypeTxV2,
+			V2:   &xdr.TransactionV2Envelope{Tx: envelope.V1.Tx},
+		}
+	}
 	tx.envelope = envelope
 	return tx, nil
 }
@@ -935,6 +1048,9 @@ type FeeBumpTransactionParams struct {
 	Inner      *Transaction
 	FeeAccount string
 	BaseFee    int64
+	// V2Envelope builds an ENVELOPE_TYPE_TX_FEE_BUMP_V2 envelope. Only valid
+	// from protocol 31.
+	V2Envelope bool
 }
 
 func convertToV1(tx *Transaction) (*Transaction, error) {
@@ -962,20 +1078,17 @@ func NewFeeBumpTransaction(params FeeBumpTransactionParams) (*FeeBumpTransaction
 		return nil, errors.New("inner transaction is missing")
 	}
 	switch inner.envelope.Type {
-	case xdr.EnvelopeTypeEnvelopeTypeTx, xdr.EnvelopeTypeEnvelopeTypeTxV0:
+	case xdr.EnvelopeTypeEnvelopeTypeTx, xdr.EnvelopeTypeEnvelopeTypeTxV0, xdr.EnvelopeTypeEnvelopeTypeTxV2:
 	default:
 		return nil, errors.Errorf("%s transactions cannot be fee bumped", inner.envelope.Type)
 	}
 
-	innerEnv := inner.ToXDR()
-	if innerEnv.Type == xdr.EnvelopeTypeEnvelopeTypeTxV0 {
+	if inner.envelope.Type == xdr.EnvelopeTypeEnvelopeTypeTxV0 {
 		var err error
 		inner, err = convertToV1(inner)
 		if err != nil {
 			return nil, errors.Wrap(err, "could not upgrade transaction from v0 to v1")
 		}
-	} else if innerEnv.Type != xdr.EnvelopeTypeEnvelopeTypeTx {
-		return nil, errors.Errorf("%v transactions cannot be fee bumped", innerEnv.Type.String())
 	}
 
 	tx := &FeeBumpTransaction{
@@ -999,8 +1112,8 @@ func NewFeeBumpTransaction(params FeeBumpTransactionParams) (*FeeBumpTransaction
 	}
 
 	var sorobanFee uint64
-	if inner.envelope.V1 != nil && inner.envelope.V1.Tx.Ext.SorobanData != nil {
-		sorobanFee = uint64(inner.envelope.V1.Tx.Ext.SorobanData.ResourceFee)
+	if innerTx, ok := inner.envelope.Transaction(); ok && innerTx.Ext.SorobanData != nil {
+		sorobanFee = uint64(innerTx.Ext.SorobanData.ResourceFee)
 	}
 
 	hi, lo := bits.Mul64(uint64(params.BaseFee), uint64(len(inner.operations)+1))
@@ -1018,18 +1131,25 @@ func NewFeeBumpTransaction(params FeeBumpTransactionParams) (*FeeBumpTransaction
 		return tx, errors.Wrap(err, "fee account is not a valid address")
 	}
 
-	tx.envelope = xdr.TransactionEnvelope{
-		Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBump,
-		FeeBump: &xdr.FeeBumpTransactionEnvelope{
-			Tx: xdr.FeeBumpTransaction{
-				FeeSource: feeSource,
-				Fee:       xdr.Int64(tx.maxFee),
-				InnerTx: xdr.FeeBumpTransactionInnerTx{
-					Type: xdr.EnvelopeTypeEnvelopeTypeTx,
-					V1:   innerEnv.V1,
-				},
-			},
+	fbTx := xdr.FeeBumpTransaction{
+		FeeSource: feeSource,
+		Fee:       xdr.Int64(tx.maxFee),
+		InnerTx: xdr.FeeBumpTransactionInnerTx{
+			Type: inner.envelope.Type,
+			V1:   inner.envelope.V1,
+			V2:   inner.envelope.V2,
 		},
+	}
+	if params.V2Envelope {
+		tx.envelope = xdr.TransactionEnvelope{
+			Type:      xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2,
+			FeeBumpV2: &xdr.FeeBumpTransactionV2Envelope{Tx: fbTx},
+		}
+	} else {
+		tx.envelope = xdr.TransactionEnvelope{
+			Type:    xdr.EnvelopeTypeEnvelopeTypeTxFeeBump,
+			FeeBump: &xdr.FeeBumpTransactionEnvelope{Tx: fbTx},
+		}
 	}
 
 	return tx, nil

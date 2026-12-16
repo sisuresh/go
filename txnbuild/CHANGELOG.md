@@ -5,6 +5,10 @@ file.  This project adheres to [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+### New features
+
+* CAP-0091 (protocol 31): `TransactionParams.V2Envelope` and `FeeBumpTransactionParams.V2Envelope` build `ENVELOPE_TYPE_TX_V2` / `ENVELOPE_TYPE_TX_FEE_BUMP_V2` envelopes (a fee bump of either type wraps either inner type); `SignKeyed` adds keyed Ed25519 signatures, `AddTransactionSignature` adds `xdr.TransactionSignature`s, and `TransactionSignatures` returns them.
+
 ### Breaking changes
 
 * `SetOpSourceAccount` now returns an `error` instead of silently ignoring invalid source account addresses. All `BuildXDR()` methods propagate this error. ([#5912](https://github.com/stellar/go-stellar-sdk/pull/5912))

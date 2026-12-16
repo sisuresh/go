@@ -2414,11 +2414,11 @@ func TestReadChallengeTx_acceptsV0AndV1Transactions(t *testing.T) {
 	originalHash, err := tx.HashHex(network.TestNetworkPassphrase)
 	assert.NoError(t, err)
 
-	v1Challenge, err := marshallBase64(tx.envelope, tx.Signatures())
+	v1Challenge, err := marshallBase64(tx.envelope)
 	assert.NoError(t, err)
 
 	convertToV0(tx)
-	v0Challenge, err := marshallBase64(tx.envelope, tx.Signatures())
+	v0Challenge, err := marshallBase64(tx.envelope)
 	assert.NoError(t, err)
 
 	for _, challenge := range []string{v1Challenge, v0Challenge} {
@@ -2499,7 +2499,7 @@ func TestReadChallengeTx_allowsMuxedAccountsForClientAccountId(t *testing.T) {
 	)
 	assert.NoError(t, err)
 
-	challenge, err := marshallBase64(tx.ToXDR(), tx.Signatures())
+	challenge, err := marshallBase64(tx.ToXDR())
 	assert.NoError(t, err)
 
 	tx, _, _, _, err = ReadChallengeTx(
@@ -2564,7 +2564,7 @@ func TestReadChallengeTransaction_forbidsMuxedTxSourceAccount(t *testing.T) {
 	tx, err = tx.Sign(network.TestNetworkPassphrase, kp0)
 	assert.NoError(t, err)
 
-	challenge, err := marshallBase64(tx.ToXDR(), tx.Signatures())
+	challenge, err := marshallBase64(tx.ToXDR())
 	assert.NoError(t, err)
 
 	_, _, _, _, err = ReadChallengeTx(
@@ -2628,7 +2628,7 @@ func TestReadChallengeTransaction_forbidsMemoWithMuxedClientAccount(t *testing.T
 	tx, err = tx.Sign(network.TestNetworkPassphrase, kp0)
 	assert.NoError(t, err)
 
-	challenge, err := marshallBase64(tx.ToXDR(), tx.Signatures())
+	challenge, err := marshallBase64(tx.ToXDR())
 	assert.NoError(t, err)
 
 	_, _, _, _, err = ReadChallengeTx(
@@ -2684,7 +2684,7 @@ func TestReadChallengeTransaction_forbidsNonIdMemo(t *testing.T) {
 	tx, err = tx.Sign(network.TestNetworkPassphrase, kp0)
 	assert.NoError(t, err)
 
-	challenge, err := marshallBase64(tx.ToXDR(), tx.Signatures())
+	challenge, err := marshallBase64(tx.ToXDR())
 	assert.NoError(t, err)
 
 	_, _, _, _, err = ReadChallengeTx(
