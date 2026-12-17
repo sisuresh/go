@@ -98,8 +98,8 @@ func HashFeeBumpTransaction(tx xdr.FeeBumpTransaction, passphrase string) ([32]b
 	return hashTx(taggedTx, passphrase)
 }
 
-// HashScopedTxSignature returns the message a CAP-0092 ML-DSA signature
-// signs: the SHA-256 of an ENVELOPE_TYPE_SCOPED_TX_SIGNATURE HashIDPreimage.
+// HashScopedTxSignature returns the message a CAP-0091 scoped signature (keyed
+// Ed25519 or ML-DSA) signs: the SHA-256 of an ENVELOPE_TYPE_SCOPED_TX_SIGNATURE HashIDPreimage.
 func HashScopedTxSignature(txHash [32]byte, scope xdr.SignatureScope, passphrase string) ([32]byte, error) {
 	if err := validatePassphrase(passphrase); err != nil {
 		return [32]byte{}, err

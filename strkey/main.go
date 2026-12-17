@@ -51,9 +51,10 @@ const (
 	//VersionByteMuxedContract is the version byte used for encoded stellar multiplexed contracts
 	VersionByteMuxedContract = 22 << 3 // Base32-encodes to 'W...'
 
-	//VersionByteMlDsa65 is the version byte used for encoded ML-DSA-65 signer
-	//keys (SHA-256 of the public key). Experimental placeholder.
-	VersionByteMlDsa65 = 17 << 3 // Base32-encodes to 'R...'
+	//VersionByteSignerPublicKeyHash is the version byte used for encoded
+	//SIGNER_KEY_TYPE_PUBLIC_KEY_HASH signers: 4-byte big-endian
+	//SignerPublicKeyType followed by the 32-byte key ID. Experimental placeholder.
+	VersionByteSignerPublicKeyHash = 17 << 3 // Base32-encodes to 'R...'
 )
 
 // maxPayloadSize is the maximum length of the payload for all versions. The
@@ -156,9 +157,10 @@ func checkPayloadLength(version VersionByte, payload []byte) error {
 	var expected int
 	switch version {
 	case VersionByteAccountID, VersionByteSeed, VersionByteHashTx,
-		VersionByteHashX, VersionByteContract, VersionByteLiquidityPool,
-		VersionByteMlDsa65:
+		VersionByteHashX, VersionByteContract, VersionByteLiquidityPool:
 		expected = 32
+	case VersionByteSignerPublicKeyHash:
+		expected = 36 // 4-byte signer public key type + 32-byte key ID
 	case VersionByteClaimableBalance:
 		expected = 33 // 1-byte claimable balance type + 32-byte hash
 	case VersionByteMuxedAccount:
@@ -272,7 +274,7 @@ func checkValidVersionByte(version VersionByte) error {
 	case VersionByteAccountID, VersionByteMuxedAccount, VersionByteSeed,
 		VersionByteHashTx, VersionByteHashX, VersionByteSignedPayload,
 		VersionByteContract, VersionByteLiquidityPool, VersionByteClaimableBalance,
-		VersionByteMuxedContract, VersionByteMlDsa65:
+		VersionByteMuxedContract, VersionByteSignerPublicKeyHash:
 		return nil
 	default:
 		return ErrInvalidVersionByte

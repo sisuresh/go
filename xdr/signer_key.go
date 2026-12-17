@@ -2,6 +2,7 @@ package xdr
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 
 	"github.com/stellar/go-stellar-sdk/strkey"
@@ -50,10 +51,13 @@ func (skey *SignerKey) GetAddress() (string, error) {
 		}
 		copy(raw, buffer[:32])
 		raw = append(raw, buffer[32:]...)
-	case SignerKeyTypeSignerKeyTypeMlDsa65:
-		vb = strkey.VersionByteMlDsa65
-		key := skey.MustMlDsa65()
-		copy(raw, key[:])
+	case SignerKeyTypeSignerKeyTypePublicKeyHash:
+		vb = strkey.VersionByteSignerPublicKeyHash
+		h := skey.MustPublicKeyHash()
+		raw = binary.BigEndian.AppendUint32(make([]byte, 0, 36), uint32(h.Type))
+		raw = append(raw, h.KeyId[:]...)
+	case SignerKeyTypeSignerKeyTypePublicKey:
+		return "", errors.New("SIGNER_KEY_TYPE_PUBLIC_KEY has no strkey; use StoredForm for its address")
 	default:
 		return "", fmt.Errorf("unknown signer key type: %v", skey.Type)
 	}
@@ -84,8 +88,11 @@ func (skey *SignerKey) Equals(other SignerKey) bool {
 		l := skey.MustEd25519SignedPayload()
 		r := other.MustEd25519SignedPayload()
 		return l.Ed25519 == r.Ed25519 && bytes.Equal(l.Payload, r.Payload)
-	case SignerKeyTypeSignerKeyTypeMlDsa65:
-		return skey.MustMlDsa65() == other.MustMlDsa65()
+	case SignerKeyTypeSignerKeyTypePublicKey:
+		l, r := skey.MustPublicKey(), other.MustPublicKey()
+		return l.Type == r.Type && bytes.Equal(l.MustMlDsa65(), r.MustMlDsa65())
+	case SignerKeyTypeSignerKeyTypePublicKeyHash:
+		return skey.MustPublicKeyHash() == other.MustPublicKeyHash()
 	default:
 		panic(fmt.Errorf("Unknown signer key type: %v", skey.Type))
 	}
@@ -123,8 +130,8 @@ func (skey *SignerKey) SetAddress(address string) error {
 		keytype = SignerKeyTypeSignerKeyTypePreAuthTx
 	case strkey.VersionByteSignedPayload:
 		keytype = SignerKeyTypeSignerKeyTypeEd25519SignedPayload
-	case strkey.VersionByteMlDsa65:
-		keytype = SignerKeyTypeSignerKeyTypeMlDsa65
+	case strkey.VersionByteSignerPublicKeyHash:
+		keytype = SignerKeyTypeSignerKeyTypePublicKeyHash
 	default:
 		return errors.Errorf("invalid version byte: %v", vb)
 	}
@@ -154,9 +161,13 @@ func (skey *SignerKey) SetAddress(address string) error {
 		return err
 	}
 
-	if keytype == SignerKeyTypeSignerKeyTypeMlDsa65 {
-		var h Hash
-		copy(h[:], raw)
+	if keytype == SignerKeyTypeSignerKeyTypePublicKeyHash {
+		t := SignerPublicKeyType(int32(binary.BigEndian.Uint32(raw[:4])))
+		if !t.ValidEnum(int32(t)) {
+			return errors.Errorf("unknown signer public key type: %d", int32(t))
+		}
+		h := SignerPublicKeyHash{Type: t}
+		copy(h.KeyId[:], raw[4:])
 		*skey, err = NewSignerKey(keytype, h)
 		return err
 	}
@@ -165,4 +176,18 @@ func (skey *SignerKey) SetAddress(address string) error {
 	copy(signer[:], raw)
 	*skey, err = NewSignerKey(keytype, signer)
 	return err
+}
+
+// StoredForm returns the signer key an account stores for skey: a
+// SIGNER_KEY_TYPE_PUBLIC_KEY becomes the SIGNER_KEY_TYPE_PUBLIC_KEY_HASH of its
+// key, and any other type is returned unchanged.
+func (skey SignerKey) StoredForm() (SignerKey, error) {
+	if skey.Type != SignerKeyTypeSignerKeyTypePublicKey {
+		return skey, nil
+	}
+	h, err := skey.MustPublicKey().PublicKeyHash()
+	if err != nil {
+		return SignerKey{}, err
+	}
+	return NewSignerKey(SignerKeyTypeSignerKeyTypePublicKeyHash, h)
 }

@@ -2,7 +2,7 @@ package xdr
 
 import "fmt"
 
-// NewSignatureScope returns a CAP-0092 scope selecting the given
+// NewSignatureScope returns a CAP-0091 scope selecting the given
 // authorization checks: check 0 is the transaction source, check i the
 // source of operation i-1. Bit i is bit i%8 of byte i/8.
 func NewSignatureScope(checks ...uint32) (SignatureScope, error) {

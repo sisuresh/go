@@ -177,8 +177,8 @@ func (data *LedgerEntryData) LedgerKey() (LedgerKey, error) {
 		if err := key.SetTtl(data.Ttl.KeyHash); err != nil {
 			return key, err
 		}
-	case LedgerEntryTypeMlDsaKey:
-		if err := key.SetMlDsaKey(data.MlDsaKey.KeyId); err != nil {
+	case LedgerEntryTypeSignerPublicKey:
+		if err := key.SetSignerPublicKey(data.SignerPublicKey.AccountId, data.SignerPublicKey.KeyId); err != nil {
 			return key, err
 		}
 	default:

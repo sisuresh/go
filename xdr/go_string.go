@@ -236,7 +236,11 @@ func (s AssetCode) GoString() string {
 func (s Signer) GoString() string {
 	var sb strings.Builder
 	sb.WriteString("xdr.Signer{")
-	sb.WriteString(fmt.Sprintf("Key: xdr.MustSigner(%#v),", s.Key.Address()))
+	if s.Key.Type == SignerKeyTypeSignerKeyTypePublicKey {
+		sb.WriteString(fmt.Sprintf("Key: %#v,", s.Key))
+	} else {
+		sb.WriteString(fmt.Sprintf("Key: xdr.MustSigner(%#v),", s.Key.Address()))
+	}
 	sb.WriteString(fmt.Sprintf("Weight: %#v", s.Weight))
 	sb.WriteString("}")
 	return sb.String()

@@ -1,9 +1,11 @@
 package strkey
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMaxEncodedSize(t *testing.T) {
@@ -171,22 +173,29 @@ func TestIsValidEd25519SecretSeed(t *testing.T) {
 	assert.False(t, isValid)
 }
 
-func TestMlDsa65(t *testing.T) {
-	payload := make([]byte, 32)
-	for i := range payload {
-		payload[i] = byte(i)
-	}
-	const want = "RAAACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7GJ2"
+func TestSignerPublicKeyHash(t *testing.T) {
+	keyID, err := hex.DecodeString("3f0c34bf93ad0d9971d04ccc90f705511c838aad9734a4a2fb0d7a03fc7fe89a")
+	require.NoError(t, err)
+	payload := append([]byte{0, 0, 0, 0}, keyID...)
+	const want = "RAAAAAAAH4GDJP4TVUGZS4OQJTGJB5YFKEOIHCVNS42KJIX3BV5AH7D75CNHEFA"
 
-	got, err := Encode(VersionByteMlDsa65, payload)
+	got, err := Encode(VersionByteSignerPublicKeyHash, payload)
 	assert.NoError(t, err)
 	assert.Equal(t, want, got)
 
-	decoded, err := Decode(VersionByteMlDsa65, want)
+	decoded, err := Decode(VersionByteSignerPublicKeyHash, want)
 	assert.NoError(t, err)
 	assert.Equal(t, payload, decoded)
 
 	vb, err := Version(want)
 	assert.NoError(t, err)
-	assert.Equal(t, VersionByte(VersionByteMlDsa65), vb)
+	assert.Equal(t, VersionByte(VersionByteSignerPublicKeyHash), vb)
+
+	for _, bad := range []string{
+		"RA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJV5WU",
+		"RAAAAAAAH4GDJP4TVUGZS4OQJTGJB5YFKEOIHCVNS42KJIX3BV5AH7D75CNHEFB",
+	} {
+		_, err = Decode(VersionByteSignerPublicKeyHash, bad)
+		assert.Error(t, err, bad)
+	}
 }

@@ -60,27 +60,34 @@ func TestLedgerKeyEqualsCoverage(t *testing.T) {
 	}
 }
 
-func TestLedgerKeyMlDsaKey(t *testing.T) {
+func TestLedgerKeySignerPublicKey(t *testing.T) {
+	a1 := MustAddress("GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H")
+	a2 := MustAddress("GC3C4AKRBQLHOJ45U4XG35ESVWRDECWO5XLDGYADO6DPR3L7KIDVUMML")
 	h1 := Hash{1}
 	h2 := Hash{2}
-	data := LedgerEntryData{Type: LedgerEntryTypeMlDsaKey, MlDsaKey: &MlDsaKeyEntry{KeyId: h1}}
+	data := LedgerEntryData{Type: LedgerEntryTypeSignerPublicKey, SignerPublicKey: &SignerPublicKeyEntry{AccountId: a1, KeyId: h1}}
 
 	key, err := data.LedgerKey()
 	require.NoError(t, err)
-	assert.Equal(t, LedgerEntryTypeMlDsaKey, key.Type)
-	assert.Equal(t, h1, key.MustMlDsaKey().KeyId)
+	assert.Equal(t, LedgerEntryTypeSignerPublicKey, key.Type)
+	assert.Equal(t, LedgerKeySignerPublicKey{AccountId: a1, KeyId: h1}, key.MustSignerPublicKey())
 
-	var same, other LedgerKey
-	require.NoError(t, same.SetMlDsaKey(h1))
-	require.NoError(t, other.SetMlDsaKey(h2))
+	var same, otherID, otherAccount LedgerKey
+	require.NoError(t, same.SetSignerPublicKey(a1, h1))
+	require.NoError(t, otherID.SetSignerPublicKey(a1, h2))
+	require.NoError(t, otherAccount.SetSignerPublicKey(a2, h1))
 	assert.True(t, key.Equals(same))
-	assert.False(t, key.Equals(other))
+	assert.False(t, key.Equals(otherID))
+	assert.False(t, key.Equals(otherAccount))
 
 	e := NewEncodingBuffer()
-	b1, err := e.LedgerKeyUnsafeMarshalBinaryCompress(key)
-	require.NoError(t, err)
-	b1 = append([]byte(nil), b1...)
-	b2, err := e.LedgerKeyUnsafeMarshalBinaryCompress(other)
-	require.NoError(t, err)
-	assert.NotEqual(t, b1, b2)
+	var encoded [][]byte
+	for _, k := range []LedgerKey{key, otherID, otherAccount} {
+		b, err := e.LedgerKeyUnsafeMarshalBinaryCompress(k)
+		require.NoError(t, err)
+		encoded = append(encoded, append([]byte(nil), b...))
+	}
+	assert.NotEqual(t, encoded[0], encoded[1])
+	assert.NotEqual(t, encoded[0], encoded[2])
+	assert.NotEqual(t, encoded[1], encoded[2])
 }

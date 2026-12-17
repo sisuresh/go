@@ -41,7 +41,6 @@ var TypeNames = map[xdr.OperationType]string{
 	xdr.OperationTypeInvokeHostFunction:            "invoke_host_function",
 	xdr.OperationTypeExtendFootprintTtl:            "extend_footprint_ttl",
 	xdr.OperationTypeRestoreFootprint:              "restore_footprint",
-	xdr.OperationTypeRegisterMlDsaKey:              "register_ml_dsa_key",
 }
 
 // Base represents the common attributes of an operation resource
@@ -386,13 +385,6 @@ type RestoreFootprint struct {
 	Base
 }
 
-// RegisterMlDsaKey is the json resource representing a single RegisterMlDsaKey operation.
-type RegisterMlDsaKey struct {
-	Base
-	KeyID     string `json:"key_id"`
-	SignerKey string `json:"signer_key"`
-}
-
 // Type   - refers to the source SAC Event
 //
 //	it can only be one of 'transfer', 'mint', 'clawback' or 'burn'
@@ -660,12 +652,6 @@ func UnmarshalOperation(operationTypeID int32, dataString []byte) (ops Operation
 		ops = op
 	case xdr.OperationTypeRestoreFootprint:
 		var op RestoreFootprint
-		if err = json.Unmarshal(dataString, &op); err != nil {
-			return
-		}
-		ops = op
-	case xdr.OperationTypeRegisterMlDsaKey:
-		var op RegisterMlDsaKey
 		if err = json.Unmarshal(dataString, &op); err != nil {
 			return
 		}

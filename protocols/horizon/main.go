@@ -23,13 +23,13 @@ import (
 // KeyTypeNames maps from strkey version bytes into json string values to use in
 // horizon responses.
 var KeyTypeNames = map[strkey.VersionByte]string{
-	strkey.VersionByteAccountID:     "ed25519_public_key",
-	strkey.VersionByteSeed:          "ed25519_secret_seed",
-	strkey.VersionByteMuxedAccount:  "muxed_account",
-	strkey.VersionByteHashTx:        "preauth_tx",
-	strkey.VersionByteHashX:         "sha256_hash",
-	strkey.VersionByteSignedPayload: "ed25519_signed_payload",
-	strkey.VersionByteMlDsa65:       "ml_dsa_65",
+	strkey.VersionByteAccountID:           "ed25519_public_key",
+	strkey.VersionByteSeed:                "ed25519_secret_seed",
+	strkey.VersionByteMuxedAccount:        "muxed_account",
+	strkey.VersionByteHashTx:              "preauth_tx",
+	strkey.VersionByteHashX:               "sha256_hash",
+	strkey.VersionByteSignedPayload:       "ed25519_signed_payload",
+	strkey.VersionByteSignerPublicKeyHash: "signer_public_key_hash",
 }
 
 var coreStatusToHTTPStatus = map[string]int{
