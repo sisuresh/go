@@ -194,6 +194,36 @@ func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.Sig
 }
 
 // allChecks returns checks 0 through numOps: the transaction source and the source of each operation.
+// checkScope rejects scopes core would reject as txMALFORMED: an empty scope,
+// or one selecting a check past the last of numChecks.
+func checkScope(scope xdr.SignatureScope, numChecks int) error {
+	empty := true
+	for c := uint32(0); c < uint32(len(scope)*8); c++ {
+		if !scope.Has(c) {
+			continue
+		}
+		empty = false
+		if c >= uint32(numChecks) {
+			return errors.Errorf("scope selects check %d but there are only %d checks", c, numChecks)
+		}
+	}
+	if empty {
+		return errors.New("scope selects no checks")
+	}
+	return nil
+}
+
+// legacyOnly returns the TX_SIGNATURE_LEGACY signatures of sigs.
+func legacyOnly(sigs []xdr.TransactionSignature) []xdr.DecoratedSignature {
+	var out []xdr.DecoratedSignature
+	for _, sig := range sigs {
+		if sig.Type == xdr.TransactionSignatureTypeTxSignatureLegacy {
+			out = append(out, sig.MustLegacy())
+		}
+	}
+	return out
+}
+
 func allChecks(numOps int) []uint32 {
 	c := make([]uint32, numOps+1)
 	for i := range c {
@@ -352,9 +382,13 @@ func (t *Transaction) Operations() []Operation {
 
 // Signatures returns the list of signatures attached to this transaction.
 // The contents of the returned slice should not be modified.
-// For a V2 envelope keyed signatures appear hinted by their key; see
-// TransactionSignatures.
+// For a V2 envelope only the legacy signatures are returned, so that they can
+// be passed back to AddSignatureDecorated; use TransactionSignatures for all
+// of them.
 func (t *Transaction) Signatures() []xdr.DecoratedSignature {
+	if t.envelope.Type == xdr.EnvelopeTypeEnvelopeTypeTxV2 {
+		return legacyOnly(t.envelope.TransactionSignatures())
+	}
 	return t.envelope.Signatures()
 }
 
@@ -417,6 +451,9 @@ func (t *Transaction) SignKeyed(network string, kps ...*keypair.Full) (*Transact
 
 // SignKeyedScoped is SignKeyed with an explicit scope.
 func (t *Transaction) SignKeyedScoped(network string, scope xdr.SignatureScope, kps ...*keypair.Full) (*Transaction, error) {
+	if err := checkScope(scope, len(t.operations)+1); err != nil {
+		return nil, err
+	}
 	sigs, err := keyedSignatures(t.envelope, network, scope, kps...)
 	if err != nil {
 		return nil, err
@@ -428,6 +465,9 @@ func (t *Transaction) SignKeyedScoped(network string, scope xdr.SignatureScope, 
 // instance with CAP-0092 ML-DSA-65 signatures for scope. The transaction must
 // have a V2 envelope.
 func (t *Transaction) SignMlDsa65(network string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) (*Transaction, error) {
+	if err := checkScope(scope, len(t.operations)+1); err != nil {
+		return nil, err
+	}
 	sigs, err := mlDsa65Signatures(t.envelope, network, scope, keys...)
 	if err != nil {
 		return nil, err
@@ -603,7 +643,12 @@ func (t *FeeBumpTransaction) FeeAccount() string {
 
 // Signatures returns the list of signatures attached to this transaction.
 // The contents of the returned slice should not be modified.
+// For a V2 envelope only the legacy signatures are returned; use
+// TransactionSignatures for all of them.
 func (t *FeeBumpTransaction) Signatures() []xdr.DecoratedSignature {
+	if t.envelope.Type == xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
+		return legacyOnly(t.envelope.FeeBumpTransactionSignatures())
+	}
 	return t.envelope.FeeBumpSignatures()
 }
 
@@ -666,6 +711,10 @@ func (t *FeeBumpTransaction) SignKeyed(network string, kps ...*keypair.Full) (*F
 
 // SignKeyedScoped is SignKeyed with an explicit scope.
 func (t *FeeBumpTransaction) SignKeyedScoped(network string, scope xdr.SignatureScope, kps ...*keypair.Full) (*FeeBumpTransaction, error) {
+	// Outer signatures may only select check 0, the fee source.
+	if err := checkScope(scope, 1); err != nil {
+		return nil, err
+	}
 	sigs, err := keyedSignatures(t.envelope, network, scope, kps...)
 	if err != nil {
 		return nil, err
@@ -677,6 +726,10 @@ func (t *FeeBumpTransaction) SignKeyedScoped(network string, scope xdr.Signature
 // current instance with CAP-0092 ML-DSA-65 signatures for scope over the fee
 // bump hash. The fee bump must have a V2 envelope.
 func (t *FeeBumpTransaction) SignMlDsa65(network string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) (*FeeBumpTransaction, error) {
+	// Outer signatures may only select check 0, the fee source.
+	if err := checkScope(scope, 1); err != nil {
+		return nil, err
+	}
 	sigs, err := mlDsa65Signatures(t.envelope, network, scope, keys...)
 	if err != nil {
 		return nil, err
@@ -1624,7 +1677,7 @@ func VerifyChallengeTxSigners(challengeTx, serverAccountID, network, webAuthDoma
 	}
 
 	// Confirm all signatures were consumed by a signer.
-	if len(allSignersFound) != len(tx.Signatures()) {
+	if len(allSignersFound) != len(tx.TransactionSignatures()) {
 		return signersFound, errors.Errorf("transaction has unrecognized signatures")
 	}
 

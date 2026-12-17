@@ -704,23 +704,40 @@ func (t *LedgerTransaction) ResultCode() string {
 	return t.Result.Result.Result.Code.String()
 }
 
+// Signers returns one string per signature. A legacy or keyed Ed25519
+// signature is its signature bytes strkey-encoded as a G... address (the
+// historical format); an ML-DSA-65 signature, too large for that, is the
+// R... address of its signer.
 func (t *LedgerTransaction) Signers() (signers []string, err error) {
 	if t.Envelope.IsFeeBump() {
-		return getTxSigners(t.Envelope.FeeBumpSignatures())
+		return getTxSigners(t.Envelope.FeeBumpTransactionSignatures())
 	}
 
-	return getTxSigners(t.Envelope.Signatures())
+	return getTxSigners(t.Envelope.TransactionSignatures())
 }
 
-func getTxSigners(xdrSignatures []xdr.DecoratedSignature) ([]string, error) {
+func getTxSigners(xdrSignatures []xdr.TransactionSignature) ([]string, error) {
 	signers := make([]string, len(xdrSignatures))
 
 	for i, sig := range xdrSignatures {
-		signerAccount, err := strkey.Encode(strkey.VersionByteAccountID, sig.Signature)
+		var signer string
+		var err error
+		if sig.Type == xdr.TransactionSignatureTypeTxSignatureMlDsa65 {
+			key := xdr.SignerKey{
+				Type: xdr.SignerKeyTypeSignerKeyTypePublicKeyHash,
+				PublicKeyHash: &xdr.SignerPublicKeyHash{
+					Type:  xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65,
+					KeyId: sig.MustMlDsa65().KeyId,
+				},
+			}
+			signer, err = key.GetAddress()
+		} else {
+			signer, err = strkey.Encode(strkey.VersionByteAccountID, sig.Decorated().Signature)
+		}
 		if err != nil {
 			return nil, err
 		}
-		signers[i] = signerAccount
+		signers[i] = signer
 	}
 
 	return signers, nil

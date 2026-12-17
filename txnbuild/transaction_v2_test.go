@@ -128,7 +128,8 @@ func TestTransactionV2SignKeyedAndLegacy(t *testing.T) {
 	assert.NoError(t, kp0.Verify(scoped[:], sigs[0].Ed25519.Signature[:]))
 	assert.Error(t, kp0.Verify(hash[:], sigs[0].Ed25519.Signature[:]))
 	assert.NoError(t, kp1.Verify(hash[:], sigs[1].Legacy.Signature))
-	assert.Equal(t, xdr.SignatureHint(kp0.Hint()), tx.Signatures()[0].Hint)
+	require.Len(t, tx.Signatures(), 1, "Signatures returns only legacy signatures")
+	assert.Equal(t, xdr.SignatureHint(kp1.Hint()), tx.Signatures()[0].Hint)
 
 	b64, err := tx.Base64()
 	require.NoError(t, err)
@@ -314,4 +315,67 @@ func TestSignKeyedScoped(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, fb.TransactionSignatures(), parsed.TransactionSignatures())
 	assert.Equal(t, sigs, parsed.InnerTransaction().TransactionSignatures())
+}
+
+func TestSignScopedRejectsMalformedScopes(t *testing.T) {
+	kp := newKeypair0()
+	mk, err := NewMlDsa65KeyPair()
+	require.NoError(t, err)
+	tx := newTestTx(t, true, &BumpSequence{BumpTo: 10}, &BumpSequence{BumpTo: 11})
+	empty, err := xdr.NewSignatureScope()
+	require.NoError(t, err)
+	pastLast, err := xdr.NewSignatureScope(0, 3)
+	require.NoError(t, err)
+	last, err := xdr.NewSignatureScope(2)
+	require.NoError(t, err)
+
+	for _, scope := range []xdr.SignatureScope{empty, pastLast} {
+		_, err = tx.SignKeyedScoped(network.TestNetworkPassphrase, scope, kp)
+		assert.Error(t, err)
+		_, err = tx.SignMlDsa65(network.TestNetworkPassphrase, scope, mk)
+		assert.Error(t, err)
+	}
+	_, err = tx.SignKeyedScoped(network.TestNetworkPassphrase, last, kp)
+	assert.NoError(t, err)
+	_, err = tx.SignMlDsa65(network.TestNetworkPassphrase, last, mk)
+	assert.NoError(t, err)
+
+	fb, err := NewFeeBumpTransaction(FeeBumpTransactionParams{
+		Inner: tx, FeeAccount: kp.Address(), BaseFee: 2 * MinBaseFee, V2Envelope: true,
+	})
+	require.NoError(t, err)
+	outer01, err := xdr.NewSignatureScope(0, 1)
+	require.NoError(t, err)
+	for _, scope := range []xdr.SignatureScope{empty, outer01} {
+		_, err = fb.SignKeyedScoped(network.TestNetworkPassphrase, scope, kp)
+		assert.Error(t, err)
+		_, err = fb.SignMlDsa65(network.TestNetworkPassphrase, scope, mk)
+		assert.Error(t, err)
+	}
+}
+
+func TestSignaturesRoundTripLegacyOnly(t *testing.T) {
+	kp0, kp1 := newKeypair0(), newKeypair1()
+	mk, err := NewMlDsa65KeyPair()
+	require.NoError(t, err)
+	tx := newTestTx(t, true)
+	scope, err := xdr.NewSignatureScope(0, 1)
+	require.NoError(t, err)
+	signed, err := tx.Sign(network.TestNetworkPassphrase, kp0)
+	require.NoError(t, err)
+	signed, err = signed.SignKeyed(network.TestNetworkPassphrase, kp1)
+	require.NoError(t, err)
+	signed, err = signed.SignMlDsa65(network.TestNetworkPassphrase, scope, mk)
+	require.NoError(t, err)
+
+	require.Len(t, signed.TransactionSignatures(), 3)
+	legacy := signed.Signatures()
+	require.Len(t, legacy, 1)
+	assert.Equal(t, signed.TransactionSignatures()[0].MustLegacy(), legacy[0])
+
+	// Copying Signatures() onto another copy keeps them valid legacy signatures.
+	merged, err := tx.AddSignatureDecorated(legacy...)
+	require.NoError(t, err)
+	_, err = merged.Base64()
+	require.NoError(t, err)
 }

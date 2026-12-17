@@ -42,10 +42,19 @@ func v2KeyedSignature(kp *keypair.Full) xdr.TransactionSignature {
 	return xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureEd25519, Ed25519: &keyed}
 }
 
+var v2MlDsaKeyID = xdr.Hash{9, 8, 7}
+
+func v2MlDsaSignature() xdr.TransactionSignature {
+	return xdr.TransactionSignature{
+		Type:    xdr.TransactionSignatureTypeTxSignatureMlDsa65,
+		MlDsa65: &xdr.MlDsa65Signature{KeyId: v2MlDsaKeyID},
+	}
+}
+
 func v2Envelopes(tx xdr.Transaction, feeSource xdr.MuxedAccount) map[string]xdr.TransactionEnvelope {
 	sig := v2KeyedSignature(keypair.MustRandom())
 	legacy := xdr.DecoratedSignature{Hint: xdr.SignatureHint{1, 2, 3, 4}, Signature: make(xdr.Signature, 64)}
-	v2 := &xdr.TransactionV2Envelope{Tx: tx, Signatures: []xdr.TransactionSignature{sig, xdr.NewLegacyTransactionSignature(legacy)}}
+	v2 := &xdr.TransactionV2Envelope{Tx: tx, Signatures: []xdr.TransactionSignature{sig, xdr.NewLegacyTransactionSignature(legacy), v2MlDsaSignature()}}
 	v1 := &xdr.TransactionV1Envelope{Tx: tx, Signatures: []xdr.DecoratedSignature{legacy}}
 	fb := func(inner xdr.FeeBumpTransactionInnerTx) xdr.FeeBumpTransaction {
 		return xdr.FeeBumpTransaction{FeeSource: feeSource, Fee: 5000, InnerTx: inner}
@@ -99,7 +108,15 @@ func TestLedgerTransactionV2Envelopes(t *testing.T) {
 			if env.IsFeeBump() {
 				assert.Len(t, signers, len(env.FeeBumpSignatures()))
 			} else {
-				assert.Len(t, signers, 2)
+				require.Len(t, signers, 3)
+				mlDsaSigner := xdr.SignerKey{
+					Type: xdr.SignerKeyTypeSignerKeyTypePublicKeyHash,
+					PublicKeyHash: &xdr.SignerPublicKeyHash{
+						Type:  xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65,
+						KeyId: v2MlDsaKeyID,
+					},
+				}
+				assert.Equal(t, mlDsaSigner.Address(), signers[2])
 			}
 
 			assert.Len(t, lt.LedgerKeyHashesFromSorobanFootprint(), 2)
