@@ -89,8 +89,6 @@ func operationFromXDR(xdrOp xdr.Operation) (Operation, error) {
 		newOp = &ExtendFootprintTtl{}
 	case xdr.OperationTypeRestoreFootprint:
 		newOp = &RestoreFootprint{}
-	case xdr.OperationTypeRegisterMlDsaKey:
-		newOp = &RegisterMlDsaKey{}
 	default:
 		return nil, fmt.Errorf("unknown operation type: %d", xdrOp.Body.Type)
 	}

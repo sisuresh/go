@@ -10,16 +10,26 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/stellar/go-stellar-sdk/network"
-	"github.com/stellar/go-stellar-sdk/strkey"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
 // Vectors shared with stellar-core and Rust ml-dsa 0.1.1.
 func TestMlDsa65CrossImplVector(t *testing.T) {
+	var seed [mldsa65.SeedSize]byte
+	for i := range seed {
+		seed[i] = byte(i)
+	}
+	seeded := MlDsa65KeyPairFromSeed(seed)
+	id := seeded.KeyID()
+	assert.Equal(t, "1e6448a0cbf3738756b3b7b8ff9fd16f0606e5c9aed997db7a59ef308c002da1", hex.EncodeToString(id[:]))
+	pk := seeded.PublicKey()
+	assert.Equal(t, xdr.Hash(sha256.Sum256(append([]byte{0, 0, 0, 0, 0, 0, 0x07, 0xa0}, pk[:]...))), id)
+	assert.Equal(t, seed, seeded.Seed())
+	assert.Equal(t,
+		xdr.SignerPublicKeyHash{Type: xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65, KeyId: id},
+		xdr.MustSigner(seeded.SignerAddress()).MustPublicKeyHash())
+
 	kp := MlDsa65KeyPairFromSeed([mldsa65.SeedSize]byte{})
-	id := kp.KeyID()
-	assert.Equal(t, "085ba380ff386dd52e42349c6eb88489d6058ea541a4e3fb0dce9a3fd1f7a911", hex.EncodeToString(id[:]))
-	assert.Equal(t, [mldsa65.SeedSize]byte{}, kp.Seed())
 
 	msg, err := hex.DecodeString("2e8c768c0e0bf53d3237a2892dd085453eb2ffdc54339593ebf236883fcd2516")
 	require.NoError(t, err)
@@ -28,10 +38,6 @@ func TestMlDsa65CrossImplVector(t *testing.T) {
 	sum := sha256.Sum256(sig)
 	assert.Equal(t, "eeed261698672e488b439a7bac75b0e61a22d02d165496085a09a7acfd391917", hex.EncodeToString(sum[:]))
 	assert.True(t, mldsa65.Verify(kp.pk, msg, nil, sig))
-
-	decoded, err := strkey.Decode(strkey.VersionByteMlDsa65, kp.SignerAddress())
-	require.NoError(t, err)
-	assert.Equal(t, id[:], decoded)
 }
 
 func verifyMlDsa65(t *testing.T, kp *MlDsa65KeyPair, txHash [32]byte, sig xdr.TransactionSignature) bool {
@@ -127,15 +133,51 @@ func TestSignMlDsa65FeeBump(t *testing.T) {
 
 func TestSetOptionsMlDsaSigner(t *testing.T) {
 	kp := MlDsa65KeyPairFromSeed([mldsa65.SeedSize]byte{})
-	so := SetOptions{Signer: &Signer{Address: kp.SignerAddress(), Weight: 1}}
-	op, err := so.BuildXDR()
+	pk := kp.SignerPublicKey()
+
+	add := &SetOptions{Signer: &Signer{PublicKey: &pk, Weight: 1}}
+	op, err := add.BuildXDR()
 	require.NoError(t, err)
 	signer := op.Body.MustSetOptionsOp().Signer
 	require.NotNil(t, signer)
-	assert.Equal(t, xdr.SignerKeyTypeSignerKeyTypeMlDsa65, signer.Key.Type)
-	assert.Equal(t, kp.KeyID(), signer.Key.MustMlDsa65())
+	assert.Equal(t, xdr.SignerKeyTypeSignerKeyTypePublicKey, signer.Key.Type)
+	assert.Equal(t, pk, signer.Key.MustPublicKey())
+	stored, err := signer.Key.StoredForm()
+	require.NoError(t, err)
+	assert.Equal(t, kp.SignerAddress(), stored.Address())
 
 	var parsed SetOptions
 	require.NoError(t, parsed.FromXDR(op))
+	require.NotNil(t, parsed.Signer.PublicKey)
+	assert.Equal(t, pk, *parsed.Signer.PublicKey)
+	assert.Empty(t, parsed.Signer.Address)
+
+	remove := SetOptions{Signer: &Signer{Address: kp.SignerAddress(), Weight: 0}}
+	op, err = remove.BuildXDR()
+	require.NoError(t, err)
+	key := op.Body.MustSetOptionsOp().Signer.Key
+	assert.Equal(t, xdr.SignerKeyTypeSignerKeyTypePublicKeyHash, key.Type)
+	assert.Equal(t, kp.KeyID(), key.MustPublicKeyHash().KeyId)
+	require.NoError(t, parsed.FromXDR(op))
 	assert.Equal(t, kp.SignerAddress(), parsed.Signer.Address)
+	assert.Nil(t, parsed.Signer.PublicKey)
+
+	short := (*pk.MlDsa65)[:mldsa65.PublicKeySize-1]
+	for _, s := range []*Signer{
+		{PublicKey: &xdr.SignerPublicKey{Type: xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65, MlDsa65: &short}, Weight: 1},
+		{PublicKey: &xdr.SignerPublicKey{Type: xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65}, Weight: 1},
+		{PublicKey: &pk, Address: kp.SignerAddress(), Weight: 1},
+	} {
+		_, err = (&SetOptions{Signer: s}).BuildXDR()
+		assert.Error(t, err)
+	}
+
+	tx, err := newTestTx(t, true, add).SignKeyed(network.TestNetworkPassphrase, newKeypair0())
+	require.NoError(t, err)
+	b64, err := tx.Base64()
+	require.NoError(t, err)
+	parsedTx, ok := parseGeneric(t, b64).Transaction()
+	require.True(t, ok)
+	require.Len(t, parsedTx.Operations(), 1)
+	assert.Equal(t, add, parsedTx.Operations()[0])
 }

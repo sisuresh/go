@@ -552,6 +552,16 @@ func TestOperationCoverage(t *testing.T) {
 						gxdr.CLAIMABLE_BALANCE.GetU32(),
 					),
 				},
+				{
+					randxdr.FieldEquals("body.revokeSponsorshipOp.signer.signerKey.type"),
+					randxdr.SetU32(
+						gxdr.SIGNER_KEY_TYPE_ED25519.GetU32(),
+						gxdr.SIGNER_KEY_TYPE_PRE_AUTH_TX.GetU32(),
+						gxdr.SIGNER_KEY_TYPE_HASH_X.GetU32(),
+						gxdr.SIGNER_KEY_TYPE_ED25519_SIGNED_PAYLOAD.GetU32(),
+						gxdr.SIGNER_KEY_TYPE_PUBLIC_KEY_HASH.GetU32(),
+					),
+				},
 			},
 		)
 		assert.NoError(t, gxdr.Convert(shape, &op))

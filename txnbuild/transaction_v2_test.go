@@ -120,7 +120,13 @@ func TestTransactionV2SignKeyedAndLegacy(t *testing.T) {
 	require.Equal(t, xdr.TransactionSignatureTypeTxSignatureEd25519, sigs[0].Type)
 	require.Equal(t, xdr.TransactionSignatureTypeTxSignatureLegacy, sigs[1].Type)
 	assert.Equal(t, rawKey(t, kp0), sigs[0].Ed25519.Ed25519)
-	assert.NoError(t, kp0.Verify(hash[:], sigs[0].Ed25519.Signature[:]))
+	wantScope, err := xdr.NewSignatureScope(0, 1)
+	require.NoError(t, err)
+	assert.Equal(t, wantScope, sigs[0].Ed25519.Scope)
+	scoped, err := network.HashScopedTxSignature(hash, wantScope, network.TestNetworkPassphrase)
+	require.NoError(t, err)
+	assert.NoError(t, kp0.Verify(scoped[:], sigs[0].Ed25519.Signature[:]))
+	assert.Error(t, kp0.Verify(hash[:], sigs[0].Ed25519.Signature[:]))
 	assert.NoError(t, kp1.Verify(hash[:], sigs[1].Legacy.Signature))
 	assert.Equal(t, xdr.SignatureHint(kp0.Hint()), tx.Signatures()[0].Hint)
 
@@ -256,4 +262,56 @@ func TestFeeBumpV0InnerMarshals(t *testing.T) {
 	_, err = fb.Base64()
 	require.NoError(t, err)
 	assert.Equal(t, tx.Signatures(), fb.ToXDR().Signatures())
+}
+
+func TestSignKeyedScoped(t *testing.T) {
+	kp0, kp1 := newKeypair0(), newKeypair1()
+	verify := func(kp *keypair.Full, txHash [32]byte, sig xdr.TransactionSignature, scope xdr.SignatureScope) error {
+		msg, err := network.HashScopedTxSignature(txHash, scope, network.TestNetworkPassphrase)
+		require.NoError(t, err)
+		return kp.Verify(msg[:], sig.Ed25519.Signature[:])
+	}
+	tx := newTestTx(t, true, &BumpSequence{BumpTo: 10}, &BumpSequence{BumpTo: 11})
+	txHash, err := tx.Hash(network.TestNetworkPassphrase)
+	require.NoError(t, err)
+
+	all, err := xdr.NewSignatureScope(0, 1, 2)
+	require.NoError(t, err)
+	only1, err := xdr.NewSignatureScope(1)
+	require.NoError(t, err)
+	checks01, err := xdr.NewSignatureScope(0, 1)
+	require.NoError(t, err)
+
+	tx, err = tx.SignKeyed(network.TestNetworkPassphrase, kp0)
+	require.NoError(t, err)
+	tx, err = tx.SignKeyedScoped(network.TestNetworkPassphrase, only1, kp1)
+	require.NoError(t, err)
+	sigs := tx.TransactionSignatures()
+	require.Len(t, sigs, 2)
+	assert.Equal(t, all, sigs[0].Ed25519.Scope)
+	assert.NoError(t, verify(kp0, txHash, sigs[0], all))
+	assert.Equal(t, only1, sigs[1].Ed25519.Scope)
+	assert.NoError(t, verify(kp1, txHash, sigs[1], only1))
+	assert.Error(t, verify(kp1, txHash, sigs[1], checks01))
+
+	fb, err := NewFeeBumpTransaction(FeeBumpTransactionParams{
+		Inner: tx, FeeAccount: kp1.Address(), BaseFee: 2 * MinBaseFee, V2Envelope: true,
+	})
+	require.NoError(t, err)
+	fb, err = fb.SignKeyed(network.TestNetworkPassphrase, kp1)
+	require.NoError(t, err)
+	fbHash, err := fb.Hash(network.TestNetworkPassphrase)
+	require.NoError(t, err)
+	outer, err := xdr.NewSignatureScope(0)
+	require.NoError(t, err)
+	require.Len(t, fb.TransactionSignatures(), 1)
+	assert.Equal(t, outer, fb.TransactionSignatures()[0].Ed25519.Scope)
+	assert.NoError(t, verify(kp1, fbHash, fb.TransactionSignatures()[0], outer))
+
+	b64, err := fb.Base64()
+	require.NoError(t, err)
+	parsed, ok := parseGeneric(t, b64).FeeBump()
+	require.True(t, ok)
+	assert.Equal(t, fb.TransactionSignatures(), parsed.TransactionSignatures())
+	assert.Equal(t, sigs, parsed.InnerTransaction().TransactionSignatures())
 }

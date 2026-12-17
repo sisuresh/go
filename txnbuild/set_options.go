@@ -1,6 +1,8 @@
 package txnbuild
 
 import (
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+
 	"github.com/stellar/go-stellar-sdk/support/errors"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -30,9 +32,13 @@ type Threshold uint8
 // Signer represents the Signer in a SetOptions operation.
 // If the signer already exists, it is updated.
 // If the weight is 0, the signer is deleted.
+// Set PublicKey instead of Address to add a signer by its full public key
+// (SIGNER_KEY_TYPE_PUBLIC_KEY); the account stores its hash, whose R… address
+// (SIGNER_KEY_TYPE_PUBLIC_KEY_HASH) changes its weight or removes it.
 type Signer struct {
-	Address string
-	Weight  Threshold
+	Address   string
+	PublicKey *xdr.SignerPublicKey
+	Weight    Threshold
 }
 
 // NewHomeDomain is syntactic sugar that makes instantiating SetOptions more convenient.
@@ -273,7 +279,17 @@ func (so *SetOptions) handleSigner(xdrOp *xdr.SetOptionsOp) (err error) {
 		var xdrSigner xdr.Signer
 		xdrWeight := xdr.Uint32(so.Signer.Weight)
 		xdrSigner.Weight = xdrWeight
-		err = xdrSigner.Key.SetAddress(so.Signer.Address)
+		if pk := so.Signer.PublicKey; pk != nil {
+			if so.Signer.Address != "" {
+				return errors.New("signer must set Address or PublicKey, not both")
+			}
+			if pk.Type != xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65 || pk.MlDsa65 == nil || len(*pk.MlDsa65) != mldsa65.PublicKeySize {
+				return errors.New("signer public key must be a 1952-byte ML-DSA-65 key")
+			}
+			xdrSigner.Key, err = xdr.NewSignerKey(xdr.SignerKeyTypeSignerKeyTypePublicKey, *pk)
+		} else {
+			err = xdrSigner.Key.SetAddress(so.Signer.Address)
+		}
 		if err != nil {
 			return
 		}
@@ -288,7 +304,11 @@ func (so *SetOptions) handleSigner(xdrOp *xdr.SetOptionsOp) (err error) {
 func (so *SetOptions) handleSignerXDR(xSigner *xdr.Signer) {
 	if xSigner != nil {
 		newSigner := Signer{}
-		newSigner.Address = xSigner.Key.Address()
+		if pk, ok := xSigner.Key.GetPublicKey(); ok {
+			newSigner.PublicKey = &pk
+		} else {
+			newSigner.Address = xSigner.Key.Address()
+		}
 		newSigner.Weight = Threshold(uint32(xSigner.Weight))
 		so.Signer = &newSigner
 	}

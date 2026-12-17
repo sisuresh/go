@@ -186,3 +186,12 @@ func signerKeysToStrings(signerKeys []xdr.SignerKey) []string {
 	}
 	return strSigners
 }
+
+func TestPreconditionsRejectPublicKeyHashExtraSigner(t *testing.T) {
+	pc := Preconditions{
+		TimeBounds:   NewInfiniteTimeout(),
+		ExtraSigners: []string{"RAAAAAAAH4GDJP4TVUGZS4OQJTGJB5YFKEOIHCVNS42KJIX3BV5AH7D75CNHEFA"},
+	}
+	_, err := pc.BuildXDR()
+	assert.Error(t, err)
+}

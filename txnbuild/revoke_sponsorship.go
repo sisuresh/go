@@ -218,7 +218,11 @@ func (r *RevokeSponsorship) FromXDR(xdrOp xdr.Operation) error {
 	case xdr.RevokeSponsorshipTypeRevokeSponsorshipSigner:
 		var sponsorshipId SignerID
 		sponsorshipId.AccountID = op.Signer.AccountId.Address()
-		sponsorshipId.SignerAddress = op.Signer.SignerKey.Address()
+		signerAddress, err := op.Signer.SignerKey.GetAddress()
+		if err != nil {
+			return errors.Wrap(err, "invalid signer key")
+		}
+		sponsorshipId.SignerAddress = signerAddress
 		out.SponsorshipType = RevokeSponsorshipTypeSigner
 		out.Signer = &sponsorshipId
 	default:

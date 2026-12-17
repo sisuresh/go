@@ -73,6 +73,9 @@ func (cond *Preconditions) BuildXDR() (xdr.Preconditions, error) {
 				if err := signerKey.SetAddress(signer); err != nil {
 					return xdr.Preconditions{}, errors.Wrap(err, "invalid signer")
 				}
+				if signerKey.Type == xdr.SignerKeyTypeSignerKeyTypePublicKeyHash {
+					return xdr.Preconditions{}, errors.New("extra signers cannot be signer public key hashes")
+				}
 				xdrPrecond.ExtraSigners[i] = signerKey
 			}
 		}
