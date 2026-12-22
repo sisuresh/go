@@ -43,21 +43,17 @@ func TestMlDsa65CrossImplVector(t *testing.T) {
 func verifyMlDsa65(t *testing.T, kp *MlDsa65KeyPair, txHash [32]byte, sig xdr.TransactionSignature) bool {
 	t.Helper()
 	m := sig.MustMlDsa65()
-	msg, err := network.HashScopedTxSignature(txHash, m.Scope, network.TestNetworkPassphrase)
-	require.NoError(t, err)
-	return mldsa65.Verify(kp.pk, msg[:], nil, m.Signature[:])
+	return mldsa65.Verify(kp.pk, txHash[:], nil, m.Signature[:])
 }
 
 func TestSignMlDsa65V2(t *testing.T) {
 	kp, err := NewMlDsa65KeyPair()
 	require.NoError(t, err)
 	tx := newTestTx(t, true, &Payment{Destination: newKeypair1().Address(), Amount: "10", Asset: NativeAsset{}})
-	scope, err := xdr.NewSignatureScope(0, 1)
-	require.NoError(t, err)
 
 	tx, err = tx.SignKeyed(network.TestNetworkPassphrase, newKeypair0())
 	require.NoError(t, err)
-	tx, err = tx.SignMlDsa65(network.TestNetworkPassphrase, scope, kp)
+	tx, err = tx.SignMlDsa65(network.TestNetworkPassphrase, kp)
 	require.NoError(t, err)
 
 	sigs := tx.TransactionSignatures()
@@ -65,18 +61,14 @@ func TestSignMlDsa65V2(t *testing.T) {
 	assert.Equal(t, xdr.TransactionSignatureTypeTxSignatureEd25519, sigs[0].Type)
 	require.Equal(t, xdr.TransactionSignatureTypeTxSignatureMlDsa65, sigs[1].Type)
 	assert.Equal(t, kp.KeyID(), sigs[1].MlDsa65.KeyId)
-	assert.Equal(t, scope, sigs[1].MlDsa65.Scope)
 
 	txHash, err := tx.Hash(network.TestNetworkPassphrase)
 	require.NoError(t, err)
 	assert.True(t, verifyMlDsa65(t, kp, txHash, sigs[1]))
 
-	changed := sigs[1]
-	m := *changed.MlDsa65
-	m.Scope, err = xdr.NewSignatureScope(0)
-	require.NoError(t, err)
-	changed.MlDsa65 = &m
-	assert.False(t, verifyMlDsa65(t, kp, txHash, changed))
+	other := txHash
+	other[0] ^= 1
+	assert.False(t, verifyMlDsa65(t, kp, other, sigs[1]))
 
 	b64, err := tx.Base64()
 	require.NoError(t, err)
@@ -87,32 +79,28 @@ func TestSignMlDsa65V2(t *testing.T) {
 
 func TestSignMlDsa65RequiresV2(t *testing.T) {
 	kp := MlDsa65KeyPairFromSeed([mldsa65.SeedSize]byte{1})
-	scope, err := xdr.NewSignatureScope(0)
-	require.NoError(t, err)
 
 	v1 := newTestTx(t, false)
-	_, err = v1.SignMlDsa65(network.TestNetworkPassphrase, scope, kp)
+	_, err := v1.SignMlDsa65(network.TestNetworkPassphrase, kp)
 	assert.Error(t, err)
 
 	fb, err := NewFeeBumpTransaction(FeeBumpTransactionParams{Inner: v1, FeeAccount: newKeypair1().Address(), BaseFee: MinBaseFee})
 	require.NoError(t, err)
-	_, err = fb.SignMlDsa65(network.TestNetworkPassphrase, scope, kp)
+	_, err = fb.SignMlDsa65(network.TestNetworkPassphrase, kp)
 	assert.Error(t, err)
 }
 
 func TestSignMlDsa65FeeBump(t *testing.T) {
 	innerKey := MlDsa65KeyPairFromSeed([mldsa65.SeedSize]byte{1})
 	outerKey := MlDsa65KeyPairFromSeed([mldsa65.SeedSize]byte{2})
-	scope, err := xdr.NewSignatureScope(0)
-	require.NoError(t, err)
 
-	inner, err := newTestTx(t, true).SignMlDsa65(network.TestNetworkPassphrase, scope, innerKey)
+	inner, err := newTestTx(t, true).SignMlDsa65(network.TestNetworkPassphrase, innerKey)
 	require.NoError(t, err)
 	fb, err := NewFeeBumpTransaction(FeeBumpTransactionParams{
 		Inner: inner, FeeAccount: newKeypair1().Address(), BaseFee: 2 * MinBaseFee, V2Envelope: true,
 	})
 	require.NoError(t, err)
-	fb, err = fb.SignMlDsa65(network.TestNetworkPassphrase, scope, outerKey)
+	fb, err = fb.SignMlDsa65(network.TestNetworkPassphrase, outerKey)
 	require.NoError(t, err)
 
 	innerHash, err := inner.Hash(network.TestNetworkPassphrase)

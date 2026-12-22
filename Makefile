@@ -17,9 +17,9 @@ xdr/Stellar-exporter.x
 
 
 XDRGEN_COMMIT=b423e1da9504239fb3136cbcc5f9beeb37795837
-# Protocol 31 (CAP-0091, CAP-0092): stellar-xdr@c5e95923, which exists only on the sisuresh/stellar-xdr-next fork.
+# Protocol 31 (CAP-0091, CAP-0092): stellar-xdr@0aa7370d, which exists only on the sisuresh/stellar-xdr-next fork.
 XDR_REPO=sisuresh/stellar-xdr-next
-XDR_COMMIT=c5e95923c14f6d0484287d014b17cf469fbd6ce3
+XDR_COMMIT=0aa7370d1a3c40e9562b39a525de02af29730820
 
 .PHONY: xdr xdr-clean xdr-update
 

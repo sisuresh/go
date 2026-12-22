@@ -5,7 +5,6 @@ import (
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 
-	"github.com/stellar/go-stellar-sdk/network"
 	"github.com/stellar/go-stellar-sdk/support/errors"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -70,21 +69,16 @@ func (k *MlDsa65KeyPair) SignerAddress() string {
 	return key.Address()
 }
 
-// SignScoped signs the CAP-0091 scoped message for txHash and scope.
-func (k *MlDsa65KeyPair) SignScoped(networkPassphrase string, txHash [32]byte, scope xdr.SignatureScope) (xdr.TransactionSignature, error) {
-	msg, err := network.HashScopedTxSignature(txHash, scope, networkPassphrase)
-	if err != nil {
-		return xdr.TransactionSignature{}, err
-	}
+// Sign signs txHash, the transaction hash (the fee bump hash for a fee bump's own signatures).
+func (k *MlDsa65KeyPair) Sign(txHash [32]byte) (xdr.TransactionSignature, error) {
 	var sig [mldsa65.SignatureSize]byte
-	if err := mldsa65.SignTo(k.sk, msg[:], nil, true, sig[:]); err != nil {
+	if err := mldsa65.SignTo(k.sk, txHash[:], nil, true, sig[:]); err != nil {
 		return xdr.TransactionSignature{}, errors.Wrap(err, "failed to sign with ML-DSA-65")
 	}
 	return xdr.TransactionSignature{
 		Type: xdr.TransactionSignatureTypeTxSignatureMlDsa65,
 		MlDsa65: &xdr.MlDsa65Signature{
 			KeyId:     k.KeyID(),
-			Scope:     scope,
 			Signature: sig,
 		},
 	}, nil

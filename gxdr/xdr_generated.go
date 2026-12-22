@@ -821,7 +821,6 @@ const (
 	ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS EnvelopeType = 10
 	ENVELOPE_TYPE_TX_V2                              EnvelopeType = 11
 	ENVELOPE_TYPE_TX_FEE_BUMP_V2                     EnvelopeType = 12
-	ENVELOPE_TYPE_SCOPED_TX_SIGNATURE                EnvelopeType = 13
 )
 
 type BucketListType int32
@@ -2602,8 +2601,6 @@ type XdrAnon_Operation_Body struct {
 	_u   interface{}
 }
 
-type SignatureScope = [16]byte
-
 type HashIDPreimage struct {
 	// The union discriminant Type selects among the following arms:
 	//   ENVELOPE_TYPE_OP_ID:
@@ -2616,8 +2613,6 @@ type HashIDPreimage struct {
 	//      SorobanAuthorization() *XdrAnon_HashIDPreimage_SorobanAuthorization
 	//   ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 	//      SorobanAuthorizationWithAddress() *XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress
-	//   ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-	//      ScopedTxSignature() *XdrAnon_HashIDPreimage_ScopedTxSignature
 	Type EnvelopeType
 	_u   interface{}
 }
@@ -2649,11 +2644,6 @@ type XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress struct {
 	SignatureExpirationLedger Uint32
 	Address                   SCAddress
 	Invocation                SorobanAuthorizedInvocation
-}
-type XdrAnon_HashIDPreimage_ScopedTxSignature struct {
-	NetworkID Hash
-	TxHash    Hash
-	Scope     SignatureScope
 }
 
 type MemoType int32
@@ -2871,14 +2861,15 @@ const (
 type Ed25519KeyedSignature struct {
 	// full public key of the signer
 	Ed25519   Uint256
-	Scope     SignatureScope
 	Signature [64]byte
 }
 
+// TODO(CAP-0092): a fixed opaque[3309] makes every TransactionSignature
+// as large as this arm in memory in xdrpp and Rust; consider opaque<3309>
+// with the exact length enforced, as for the key.
 type MlDsa65Signature struct {
 	// key ID of the signer's SignerPublicKey
 	KeyID     Hash
-	Scope     SignatureScope
 	Signature [3309]byte
 }
 
@@ -9797,7 +9788,6 @@ var _XdrNames_EnvelopeType = map[int32]string{
 	int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS): "ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS",
 	int32(ENVELOPE_TYPE_TX_V2):                              "ENVELOPE_TYPE_TX_V2",
 	int32(ENVELOPE_TYPE_TX_FEE_BUMP_V2):                     "ENVELOPE_TYPE_TX_FEE_BUMP_V2",
-	int32(ENVELOPE_TYPE_SCOPED_TX_SIGNATURE):                "ENVELOPE_TYPE_SCOPED_TX_SIGNATURE",
 }
 var _XdrValues_EnvelopeType = map[string]int32{
 	"ENVELOPE_TYPE_TX_V0":                              int32(ENVELOPE_TYPE_TX_V0),
@@ -9813,7 +9803,6 @@ var _XdrValues_EnvelopeType = map[string]int32{
 	"ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS": int32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS),
 	"ENVELOPE_TYPE_TX_V2":                              int32(ENVELOPE_TYPE_TX_V2),
 	"ENVELOPE_TYPE_TX_FEE_BUMP_V2":                     int32(ENVELOPE_TYPE_TX_FEE_BUMP_V2),
-	"ENVELOPE_TYPE_SCOPED_TX_SIGNATURE":                int32(ENVELOPE_TYPE_SCOPED_TX_SIGNATURE),
 }
 
 func (EnvelopeType) XdrEnumNames() map[int32]string {
@@ -19642,16 +19631,6 @@ func (v *Operation) XdrRecurse(x XDR, name string) {
 }
 func XDR_Operation(v *Operation) *Operation { return v }
 
-type XdrType_SignatureScope struct {
-	*_XdrArray_16_opaque
-}
-
-func XDR_SignatureScope(v *SignatureScope) XdrType_SignatureScope {
-	return XdrType_SignatureScope{(*_XdrArray_16_opaque)(v)}
-}
-func (XdrType_SignatureScope) XdrTypeName() string  { return "SignatureScope" }
-func (v XdrType_SignatureScope) XdrUnwrap() XdrType { return v._XdrArray_16_opaque }
-
 type XdrType_XdrAnon_HashIDPreimage_OperationID = *XdrAnon_HashIDPreimage_OperationID
 
 func (v *XdrAnon_HashIDPreimage_OperationID) XdrPointer() interface{} { return v }
@@ -19758,33 +19737,12 @@ func XDR_XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress(v *XdrAnon_HashI
 	return v
 }
 
-type XdrType_XdrAnon_HashIDPreimage_ScopedTxSignature = *XdrAnon_HashIDPreimage_ScopedTxSignature
-
-func (v *XdrAnon_HashIDPreimage_ScopedTxSignature) XdrPointer() interface{} { return v }
-func (XdrAnon_HashIDPreimage_ScopedTxSignature) XdrTypeName() string {
-	return "XdrAnon_HashIDPreimage_ScopedTxSignature"
-}
-func (v XdrAnon_HashIDPreimage_ScopedTxSignature) XdrValue() interface{}          { return v }
-func (v *XdrAnon_HashIDPreimage_ScopedTxSignature) XdrMarshal(x XDR, name string) { x.Marshal(name, v) }
-func (v *XdrAnon_HashIDPreimage_ScopedTxSignature) XdrRecurse(x XDR, name string) {
-	if name != "" {
-		name = x.Sprintf("%s.", name)
-	}
-	x.Marshal(x.Sprintf("%snetworkID", name), XDR_Hash(&v.NetworkID))
-	x.Marshal(x.Sprintf("%stxHash", name), XDR_Hash(&v.TxHash))
-	x.Marshal(x.Sprintf("%sscope", name), XDR_SignatureScope(&v.Scope))
-}
-func XDR_XdrAnon_HashIDPreimage_ScopedTxSignature(v *XdrAnon_HashIDPreimage_ScopedTxSignature) *XdrAnon_HashIDPreimage_ScopedTxSignature {
-	return v
-}
-
 var _XdrTags_HashIDPreimage = map[int32]bool{
 	XdrToI32(ENVELOPE_TYPE_OP_ID):                              true,
 	XdrToI32(ENVELOPE_TYPE_POOL_REVOKE_OP_ID):                  true,
 	XdrToI32(ENVELOPE_TYPE_CONTRACT_ID):                        true,
 	XdrToI32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION):              true,
 	XdrToI32(ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS): true,
-	XdrToI32(ENVELOPE_TYPE_SCOPED_TX_SIGNATURE):                true,
 }
 
 func (_ HashIDPreimage) XdrValidTags() map[int32]bool {
@@ -19865,24 +19823,9 @@ func (u *HashIDPreimage) SorobanAuthorizationWithAddress() *XdrAnon_HashIDPreima
 		return nil
 	}
 }
-func (u *HashIDPreimage) ScopedTxSignature() *XdrAnon_HashIDPreimage_ScopedTxSignature {
-	switch u.Type {
-	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-		if v, ok := u._u.(*XdrAnon_HashIDPreimage_ScopedTxSignature); ok {
-			return v
-		} else {
-			var zero XdrAnon_HashIDPreimage_ScopedTxSignature
-			u._u = &zero
-			return &zero
-		}
-	default:
-		XdrPanic("HashIDPreimage.ScopedTxSignature accessed when Type == %v", u.Type)
-		return nil
-	}
-}
 func (u HashIDPreimage) XdrValid() bool {
 	switch u.Type {
-	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS, ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		return true
 	}
 	return false
@@ -19905,8 +19848,6 @@ func (u *HashIDPreimage) XdrUnionBody() XdrType {
 		return XDR_XdrAnon_HashIDPreimage_SorobanAuthorization(u.SorobanAuthorization())
 	case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		return XDR_XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress(u.SorobanAuthorizationWithAddress())
-	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-		return XDR_XdrAnon_HashIDPreimage_ScopedTxSignature(u.ScopedTxSignature())
 	}
 	return nil
 }
@@ -19922,8 +19863,6 @@ func (u *HashIDPreimage) XdrUnionBodyName() string {
 		return "SorobanAuthorization"
 	case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		return "SorobanAuthorizationWithAddress"
-	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-		return "ScopedTxSignature"
 	}
 	return ""
 }
@@ -19955,16 +19894,13 @@ func (u *HashIDPreimage) XdrRecurse(x XDR, name string) {
 	case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 		x.Marshal(x.Sprintf("%ssorobanAuthorizationWithAddress", name), XDR_XdrAnon_HashIDPreimage_SorobanAuthorizationWithAddress(u.SorobanAuthorizationWithAddress()))
 		return
-	case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-		x.Marshal(x.Sprintf("%sscopedTxSignature", name), XDR_XdrAnon_HashIDPreimage_ScopedTxSignature(u.ScopedTxSignature()))
-		return
 	}
 	XdrPanic("invalid Type (%v) in HashIDPreimage", u.Type)
 }
 func (v *HashIDPreimage) XdrInitialize() {
 	var zero EnvelopeType
 	switch zero {
-	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS, ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
+	case ENVELOPE_TYPE_OP_ID, ENVELOPE_TYPE_POOL_REVOKE_OP_ID, ENVELOPE_TYPE_CONTRACT_ID, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
 	default:
 		if v.Type == zero {
 			v.Type = ENVELOPE_TYPE_OP_ID
@@ -21235,7 +21171,6 @@ func (v *Ed25519KeyedSignature) XdrRecurse(x XDR, name string) {
 		name = x.Sprintf("%s.", name)
 	}
 	x.Marshal(x.Sprintf("%sed25519", name), XDR_Uint256(&v.Ed25519))
-	x.Marshal(x.Sprintf("%sscope", name), XDR_SignatureScope(&v.Scope))
 	x.Marshal(x.Sprintf("%ssignature", name), (*_XdrArray_64_opaque)(&v.Signature))
 }
 func XDR_Ed25519KeyedSignature(v *Ed25519KeyedSignature) *Ed25519KeyedSignature { return v }
@@ -21267,7 +21202,6 @@ func (v *MlDsa65Signature) XdrRecurse(x XDR, name string) {
 		name = x.Sprintf("%s.", name)
 	}
 	x.Marshal(x.Sprintf("%skeyID", name), XDR_Hash(&v.KeyID))
-	x.Marshal(x.Sprintf("%sscope", name), XDR_SignatureScope(&v.Scope))
 	x.Marshal(x.Sprintf("%ssignature", name), (*_XdrArray_3309_opaque)(&v.Signature))
 }
 func XDR_MlDsa65Signature(v *MlDsa65Signature) *MlDsa65Signature { return v }

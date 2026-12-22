@@ -30059,7 +30059,7 @@ func (v EnvelopeTypeView) Value() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2, EnvelopeTypeEnvelopeTypeScopedTxSignature:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -64992,36 +64992,6 @@ func locateOperation(v OperationView) (OperationFields, error) {
 // Fields locates every field of this node in a single walk, each trimmed to its exact wire extent.
 func (v OperationView) Fields() (OperationFields, error) { return locateOperation(v) }
 
-type SignatureScopeView []byte
-
-func (v SignatureScopeView) Value() (SignatureScope, error) {
-	var out SignatureScope
-	if len(v) < 16 {
-		return out, viewErrShortBuffer(0, "need 16 bytes")
-	}
-	copy(out[:], []byte(v)[:16])
-	return out, nil
-}
-func (v SignatureScopeView) size(_ int) (int, error) { return 16, nil }
-func (v SignatureScopeView) valid(_ int) (int, error) {
-	if _, err := v.Value(); err != nil {
-		return 0, err
-	}
-	return v.size(0)
-}
-func (v SignatureScopeView) MustValue() SignatureScope { return must(v.Value()) }
-
-// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
-func (v SignatureScopeView) Raw() ([]byte, error) { return viewRaw(v) }
-
-// Copy returns an independent copy of this view that does not alias the original bytes.
-func (v SignatureScopeView) Copy() (SignatureScopeView, error) { return viewCopy(v) }
-
-// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
-func (v SignatureScopeView) ValidateFull() error          { return validate(v) }
-func (v SignatureScopeView) MustRaw() []byte              { return must(v.Raw()) }
-func (v SignatureScopeView) MustCopy() SignatureScopeView { return must(v.Copy()) }
-
 type HashIdPreimageOperationIdView []byte
 
 func (v HashIdPreimageOperationIdView) size(_ int) (int, error) { return 48, nil }
@@ -65910,119 +65880,6 @@ func (v HashIdPreimageSorobanAuthorizationWithAddressView) Fields() (HashIdPreim
 	return locateHashIdPreimageSorobanAuthorizationWithAddress(v)
 }
 
-type HashIdPreimageScopedTxSignatureView []byte
-
-func (v HashIdPreimageScopedTxSignatureView) size(_ int) (int, error) { return 80, nil }
-func (v HashIdPreimageScopedTxSignatureView) NetworkId() (HashView, error) {
-	if len(v) < 80 {
-		return nil, viewErrShortBuffer(0, "need 80 bytes")
-	}
-	return HashView(v[0:]), nil
-}
-func (v HashIdPreimageScopedTxSignatureView) MustNetworkId() HashView { return must(v.NetworkId()) }
-func (v HashIdPreimageScopedTxSignatureView) TxHash() (HashView, error) {
-	if len(v) < 80 {
-		return nil, viewErrShortBuffer(0, "need 80 bytes")
-	}
-	off := int64(0)
-	off += 32
-	if off > int64(len(v)) {
-		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-	}
-	return HashView(v[off:]), nil
-}
-func (v HashIdPreimageScopedTxSignatureView) MustTxHash() HashView { return must(v.TxHash()) }
-func (v HashIdPreimageScopedTxSignatureView) Scope() (SignatureScopeView, error) {
-	if len(v) < 80 {
-		return nil, viewErrShortBuffer(0, "need 80 bytes")
-	}
-	off := int64(0)
-	off += 32
-	off += 32
-	if off > int64(len(v)) {
-		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-	}
-	return SignatureScopeView(v[off:]), nil
-}
-func (v HashIdPreimageScopedTxSignatureView) MustScope() SignatureScopeView { return must(v.Scope()) }
-func (v HashIdPreimageScopedTxSignatureView) valid(depth int) (int, error) {
-	if len(v) < 80 {
-		return 0, viewErrShortBuffer(0, "need 80 bytes")
-	}
-	off := int64(0)
-	{
-		sz, err := HashView(v[off:]).valid(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		off += int64(sz)
-		if off > int64(len(v)) {
-			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-		}
-	}
-	{
-		sz, err := HashView(v[off:]).valid(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		off += int64(sz)
-		if off > int64(len(v)) {
-			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-		}
-	}
-	{
-		sz, err := SignatureScopeView(v[off:]).valid(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		off += int64(sz)
-		if off > int64(len(v)) {
-			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-		}
-	}
-	return int(off), nil
-}
-
-// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
-func (v HashIdPreimageScopedTxSignatureView) Raw() ([]byte, error) { return viewRaw(v) }
-
-// Copy returns an independent copy of this view that does not alias the original bytes.
-func (v HashIdPreimageScopedTxSignatureView) Copy() (HashIdPreimageScopedTxSignatureView, error) {
-	return viewCopy(v)
-}
-
-// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
-func (v HashIdPreimageScopedTxSignatureView) ValidateFull() error { return validate(v) }
-func (v HashIdPreimageScopedTxSignatureView) MustRaw() []byte     { return must(v.Raw()) }
-func (v HashIdPreimageScopedTxSignatureView) MustCopy() HashIdPreimageScopedTxSignatureView {
-	return must(v.Copy())
-}
-
-// HashIdPreimageScopedTxSignatureFields is the located form of HashIdPreimageScopedTxSignatureView: every field trimmed to its exact wire extent, all found in one walk.
-type HashIdPreimageScopedTxSignatureFields struct {
-	View      HashIdPreimageScopedTxSignatureView
-	NetworkId HashView
-	TxHash    HashView
-	Scope     SignatureScopeView
-}
-
-func locateHashIdPreimageScopedTxSignature(v HashIdPreimageScopedTxSignatureView) (HashIdPreimageScopedTxSignatureFields, error) {
-	var f HashIdPreimageScopedTxSignatureFields
-	if len(v) < 80 {
-		return f, viewErrShortBuffer(0, "need 80 bytes")
-	}
-	f.NetworkId = HashView(v[0:32])
-	f.TxHash = HashView(v[32:64])
-	f.Scope = SignatureScopeView(v[64:80])
-	f.View = HashIdPreimageScopedTxSignatureView(v[:80])
-	return f, nil
-}
-
-// Fields locates every field of this node in a single walk, each trimmed to its exact wire extent.
-func (v HashIdPreimageScopedTxSignatureView) Fields() (HashIdPreimageScopedTxSignatureFields, error) {
-	return locateHashIdPreimageScopedTxSignature(v)
-}
-
 type HashIdPreimageView []byte
 
 func (v HashIdPreimageView) size(depth int) (int, error) {
@@ -66079,15 +65936,6 @@ func (v HashIdPreimageView) size(depth int) (int, error) {
 			return 0, viewErrShortBuffer(4, "arm exceeds data")
 		}
 		return 4 + sz, nil
-	case int32(EnvelopeTypeEnvelopeTypeScopedTxSignature):
-		sz, err := HashIdPreimageScopedTxSignatureView(v[4:]).size(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		if 4+sz > len(v) {
-			return 0, viewErrShortBuffer(4, "arm exceeds data")
-		}
-		return 4 + sz, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, disc)
 	}
@@ -66098,7 +65946,7 @@ func (v HashIdPreimageView) Type() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2, EnvelopeTypeEnvelopeTypeScopedTxSignature:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -66178,21 +66026,6 @@ func (v HashIdPreimageView) SorobanAuthorizationWithAddress() (HashIdPreimageSor
 func (v HashIdPreimageView) MustSorobanAuthorizationWithAddress() HashIdPreimageSorobanAuthorizationWithAddressView {
 	return must(v.SorobanAuthorizationWithAddress())
 }
-func (v HashIdPreimageView) ScopedTxSignature() (HashIdPreimageScopedTxSignatureView, error) {
-	if len(v) < 4 {
-		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
-	}
-	disc := int32(binary.BigEndian.Uint32(v[:4]))
-	switch disc {
-	case int32(EnvelopeTypeEnvelopeTypeScopedTxSignature):
-	default:
-		return nil, viewErrWrongDiscriminant(0, disc, int32(EnvelopeTypeEnvelopeTypeScopedTxSignature))
-	}
-	return HashIdPreimageScopedTxSignatureView(v[4:]), nil
-}
-func (v HashIdPreimageView) MustScopedTxSignature() HashIdPreimageScopedTxSignatureView {
-	return must(v.ScopedTxSignature())
-}
 func (v HashIdPreimageView) valid(depth int) (int, error) {
 	if depth > maxDepth {
 		return 0, viewErrMaxDepth(0)
@@ -66240,15 +66073,6 @@ func (v HashIdPreimageView) valid(depth int) (int, error) {
 		return 4 + sz, nil
 	case int32(EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress):
 		sz, err := HashIdPreimageSorobanAuthorizationWithAddressView(v[4:]).valid(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		if 4+sz > len(v) {
-			return 0, viewErrShortBuffer(4, "arm exceeds data")
-		}
-		return 4 + sz, nil
-	case int32(EnvelopeTypeEnvelopeTypeScopedTxSignature):
-		sz, err := HashIdPreimageScopedTxSignatureView(v[4:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70761,33 +70585,20 @@ func (v Ed25519KeyedSignatureSignatureOpaqueView) MustCopy() Ed25519KeyedSignatu
 
 type Ed25519KeyedSignatureView []byte
 
-func (v Ed25519KeyedSignatureView) size(_ int) (int, error) { return 112, nil }
+func (v Ed25519KeyedSignatureView) size(_ int) (int, error) { return 96, nil }
 func (v Ed25519KeyedSignatureView) Ed25519() (Uint256View, error) {
-	if len(v) < 112 {
-		return nil, viewErrShortBuffer(0, "need 112 bytes")
+	if len(v) < 96 {
+		return nil, viewErrShortBuffer(0, "need 96 bytes")
 	}
 	return Uint256View(v[0:]), nil
 }
 func (v Ed25519KeyedSignatureView) MustEd25519() Uint256View { return must(v.Ed25519()) }
-func (v Ed25519KeyedSignatureView) Scope() (SignatureScopeView, error) {
-	if len(v) < 112 {
-		return nil, viewErrShortBuffer(0, "need 112 bytes")
-	}
-	off := int64(0)
-	off += 32
-	if off > int64(len(v)) {
-		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-	}
-	return SignatureScopeView(v[off:]), nil
-}
-func (v Ed25519KeyedSignatureView) MustScope() SignatureScopeView { return must(v.Scope()) }
 func (v Ed25519KeyedSignatureView) Signature() (Ed25519KeyedSignatureSignatureOpaqueView, error) {
-	if len(v) < 112 {
-		return nil, viewErrShortBuffer(0, "need 112 bytes")
+	if len(v) < 96 {
+		return nil, viewErrShortBuffer(0, "need 96 bytes")
 	}
 	off := int64(0)
 	off += 32
-	off += 16
 	if off > int64(len(v)) {
 		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
 	}
@@ -70797,22 +70608,12 @@ func (v Ed25519KeyedSignatureView) MustSignature() Ed25519KeyedSignatureSignatur
 	return must(v.Signature())
 }
 func (v Ed25519KeyedSignatureView) valid(depth int) (int, error) {
-	if len(v) < 112 {
-		return 0, viewErrShortBuffer(0, "need 112 bytes")
+	if len(v) < 96 {
+		return 0, viewErrShortBuffer(0, "need 96 bytes")
 	}
 	off := int64(0)
 	{
 		sz, err := Uint256View(v[off:]).valid(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		off += int64(sz)
-		if off > int64(len(v)) {
-			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-		}
-	}
-	{
-		sz, err := SignatureScopeView(v[off:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70849,19 +70650,17 @@ func (v Ed25519KeyedSignatureView) MustCopy() Ed25519KeyedSignatureView { return
 type Ed25519KeyedSignatureFields struct {
 	View      Ed25519KeyedSignatureView
 	Ed25519   Uint256View
-	Scope     SignatureScopeView
 	Signature Ed25519KeyedSignatureSignatureOpaqueView
 }
 
 func locateEd25519KeyedSignature(v Ed25519KeyedSignatureView) (Ed25519KeyedSignatureFields, error) {
 	var f Ed25519KeyedSignatureFields
-	if len(v) < 112 {
-		return f, viewErrShortBuffer(0, "need 112 bytes")
+	if len(v) < 96 {
+		return f, viewErrShortBuffer(0, "need 96 bytes")
 	}
 	f.Ed25519 = Uint256View(v[0:32])
-	f.Scope = SignatureScopeView(v[32:48])
-	f.Signature = Ed25519KeyedSignatureSignatureOpaqueView(v[48:112])
-	f.View = Ed25519KeyedSignatureView(v[:112])
+	f.Signature = Ed25519KeyedSignatureSignatureOpaqueView(v[32:96])
+	f.View = Ed25519KeyedSignatureView(v[:96])
 	return f, nil
 }
 
@@ -70909,33 +70708,20 @@ func (v MlDsa65SignatureSignatureOpaqueView) MustCopy() MlDsa65SignatureSignatur
 
 type MlDsa65SignatureView []byte
 
-func (v MlDsa65SignatureView) size(_ int) (int, error) { return 3360, nil }
+func (v MlDsa65SignatureView) size(_ int) (int, error) { return 3344, nil }
 func (v MlDsa65SignatureView) KeyId() (HashView, error) {
-	if len(v) < 3360 {
-		return nil, viewErrShortBuffer(0, "need 3360 bytes")
+	if len(v) < 3344 {
+		return nil, viewErrShortBuffer(0, "need 3344 bytes")
 	}
 	return HashView(v[0:]), nil
 }
 func (v MlDsa65SignatureView) MustKeyId() HashView { return must(v.KeyId()) }
-func (v MlDsa65SignatureView) Scope() (SignatureScopeView, error) {
-	if len(v) < 3360 {
-		return nil, viewErrShortBuffer(0, "need 3360 bytes")
-	}
-	off := int64(0)
-	off += 32
-	if off > int64(len(v)) {
-		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-	}
-	return SignatureScopeView(v[off:]), nil
-}
-func (v MlDsa65SignatureView) MustScope() SignatureScopeView { return must(v.Scope()) }
 func (v MlDsa65SignatureView) Signature() (MlDsa65SignatureSignatureOpaqueView, error) {
-	if len(v) < 3360 {
-		return nil, viewErrShortBuffer(0, "need 3360 bytes")
+	if len(v) < 3344 {
+		return nil, viewErrShortBuffer(0, "need 3344 bytes")
 	}
 	off := int64(0)
 	off += 32
-	off += 16
 	if off > int64(len(v)) {
 		return nil, viewErrShortBuffer(uint32(off), "field offset exceeds data")
 	}
@@ -70945,22 +70731,12 @@ func (v MlDsa65SignatureView) MustSignature() MlDsa65SignatureSignatureOpaqueVie
 	return must(v.Signature())
 }
 func (v MlDsa65SignatureView) valid(depth int) (int, error) {
-	if len(v) < 3360 {
-		return 0, viewErrShortBuffer(0, "need 3360 bytes")
+	if len(v) < 3344 {
+		return 0, viewErrShortBuffer(0, "need 3344 bytes")
 	}
 	off := int64(0)
 	{
 		sz, err := HashView(v[off:]).valid(depth + 1)
-		if err != nil {
-			return 0, err
-		}
-		off += int64(sz)
-		if off > int64(len(v)) {
-			return 0, viewErrShortBuffer(uint32(off), "field offset exceeds data")
-		}
-	}
-	{
-		sz, err := SignatureScopeView(v[off:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70997,19 +70773,17 @@ func (v MlDsa65SignatureView) MustCopy() MlDsa65SignatureView { return must(v.Co
 type MlDsa65SignatureFields struct {
 	View      MlDsa65SignatureView
 	KeyId     HashView
-	Scope     SignatureScopeView
 	Signature MlDsa65SignatureSignatureOpaqueView
 }
 
 func locateMlDsa65Signature(v MlDsa65SignatureView) (MlDsa65SignatureFields, error) {
 	var f MlDsa65SignatureFields
-	if len(v) < 3360 {
-		return f, viewErrShortBuffer(0, "need 3360 bytes")
+	if len(v) < 3344 {
+		return f, viewErrShortBuffer(0, "need 3344 bytes")
 	}
 	f.KeyId = HashView(v[0:32])
-	f.Scope = SignatureScopeView(v[32:48])
-	f.Signature = MlDsa65SignatureSignatureOpaqueView(v[48:3360])
-	f.View = MlDsa65SignatureView(v[:3360])
+	f.Signature = MlDsa65SignatureSignatureOpaqueView(v[32:3344])
+	f.View = MlDsa65SignatureView(v[:3344])
 	return f, nil
 }
 
@@ -71487,7 +71261,7 @@ func (v FeeBumpTransactionInnerTxView) Type() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2, EnvelopeTypeEnvelopeTypeScopedTxSignature:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -72488,7 +72262,7 @@ func (v TransactionEnvelopeView) Type() (EnvelopeType, error) {
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2, EnvelopeTypeEnvelopeTypeScopedTxSignature:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -72673,7 +72447,7 @@ func (v TransactionSignaturePayloadTaggedTransactionView) Type() (EnvelopeType, 
 	}
 	val := EnvelopeType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2, EnvelopeTypeEnvelopeTypeScopedTxSignature:
+	case EnvelopeTypeEnvelopeTypeTxV0, EnvelopeTypeEnvelopeTypeScp, EnvelopeTypeEnvelopeTypeTx, EnvelopeTypeEnvelopeTypeAuth, EnvelopeTypeEnvelopeTypeScpvalue, EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeOpId, EnvelopeTypeEnvelopeTypePoolRevokeOpId, EnvelopeTypeEnvelopeTypeContractId, EnvelopeTypeEnvelopeTypeSorobanAuthorization, EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress, EnvelopeTypeEnvelopeTypeTxV2, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))

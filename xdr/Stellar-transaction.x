@@ -718,8 +718,6 @@ struct Operation
     body;
 };
 
-typedef opaque SignatureScope[16];
-
 union HashIDPreimage switch (EnvelopeType type)
 {
 case ENVELOPE_TYPE_OP_ID:
@@ -761,13 +759,6 @@ case ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS:
         SCAddress address;
         SorobanAuthorizedInvocation invocation;
     } sorobanAuthorizationWithAddress;
-case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-    struct
-    {
-        Hash networkID;
-        Hash txHash;
-        SignatureScope scope;
-    } scopedTxSignature;
 };
 
 enum MemoType
@@ -992,14 +983,15 @@ enum TransactionSignatureType
 struct Ed25519KeyedSignature
 {
     uint256 ed25519; // full public key of the signer
-    SignatureScope scope;
     opaque signature[64];
 };
 
+// TODO(CAP-0092): a fixed opaque[3309] makes every TransactionSignature
+// as large as this arm in memory in xdrpp and Rust; consider opaque<3309>
+// with the exact length enforced, as for the key.
 struct MlDsa65Signature
 {
     Hash keyID; // key ID of the signer's SignerPublicKey
-    SignatureScope scope;
     opaque signature[3309];
 };
 

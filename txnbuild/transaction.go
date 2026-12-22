@@ -162,7 +162,7 @@ func legacySignatures(sigs []xdr.DecoratedSignature) []xdr.TransactionSignature 
 	return out
 }
 
-func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.SignatureScope, kps ...*keypair.Full) ([]xdr.TransactionSignature, error) {
+func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, kps ...*keypair.Full) ([]xdr.TransactionSignature, error) {
 	if e.Type != xdr.EnvelopeTypeEnvelopeTypeTxV2 && e.Type != xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
 		return nil, errors.Errorf("keyed signatures require a V2 envelope, not %s", e.Type)
 	}
@@ -170,13 +170,9 @@ func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.Sig
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to hash transaction")
 	}
-	msg, err := network.HashScopedTxSignature(h, scope, networkStr)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]xdr.TransactionSignature, 0, len(kps))
 	for _, kp := range kps {
-		sig, err := kp.Sign(msg[:])
+		sig, err := kp.Sign(h[:])
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to sign transaction")
 		}
@@ -186,31 +182,10 @@ func keyedSignatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.Sig
 		}
 		var keyed xdr.Ed25519KeyedSignature
 		copy(keyed.Ed25519[:], key)
-		keyed.Scope = scope
 		copy(keyed.Signature[:], sig)
 		out = append(out, xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureEd25519, Ed25519: &keyed})
 	}
 	return out, nil
-}
-
-// allChecks returns checks 0 through numOps: the transaction source and the source of each operation.
-// checkScope rejects scopes core would reject as txMALFORMED: an empty scope,
-// or one selecting a check past the last of numChecks.
-func checkScope(scope xdr.SignatureScope, numChecks int) error {
-	empty := true
-	for c := uint32(0); c < uint32(len(scope)*8); c++ {
-		if !scope.Has(c) {
-			continue
-		}
-		empty = false
-		if c >= uint32(numChecks) {
-			return errors.Errorf("scope selects check %d but there are only %d checks", c, numChecks)
-		}
-	}
-	if empty {
-		return errors.New("scope selects no checks")
-	}
-	return nil
 }
 
 // legacyOnly returns the TX_SIGNATURE_LEGACY signatures of sigs.
@@ -224,15 +199,7 @@ func legacyOnly(sigs []xdr.TransactionSignature) []xdr.DecoratedSignature {
 	return out
 }
 
-func allChecks(numOps int) []uint32 {
-	c := make([]uint32, numOps+1)
-	for i := range c {
-		c[i] = uint32(i)
-	}
-	return c
-}
-
-func mlDsa65Signatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) ([]xdr.TransactionSignature, error) {
+func mlDsa65Signatures(e xdr.TransactionEnvelope, networkStr string, keys ...*MlDsa65KeyPair) ([]xdr.TransactionSignature, error) {
 	if e.Type != xdr.EnvelopeTypeEnvelopeTypeTxV2 && e.Type != xdr.EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
 		return nil, errors.Errorf("ML-DSA signatures require a V2 envelope, not %s", e.Type)
 	}
@@ -242,7 +209,7 @@ func mlDsa65Signatures(e xdr.TransactionEnvelope, networkStr string, scope xdr.S
 	}
 	out := make([]xdr.TransactionSignature, 0, len(keys))
 	for _, k := range keys {
-		sig, err := k.SignScoped(networkStr, h, scope)
+		sig, err := k.Sign(h)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to sign transaction")
 		}
@@ -438,23 +405,10 @@ func (t *Transaction) Sign(network string, kps ...*keypair.Full) (*Transaction, 
 }
 
 // SignKeyed returns a new Transaction instance which extends the current
-// instance with keyed (TX_SIGNATURE_ED25519) signatures derived from the given
-// keypairs, scoped to every authorization check (bits 0 through
-// len(Operations())). The transaction must have a V2 envelope.
+// instance with keyed (TX_SIGNATURE_ED25519) signatures of the transaction
+// hash by the given keypairs. The transaction must have a V2 envelope.
 func (t *Transaction) SignKeyed(network string, kps ...*keypair.Full) (*Transaction, error) {
-	scope, err := xdr.NewSignatureScope(allChecks(len(t.operations))...)
-	if err != nil {
-		return nil, err
-	}
-	return t.SignKeyedScoped(network, scope, kps...)
-}
-
-// SignKeyedScoped is SignKeyed with an explicit scope.
-func (t *Transaction) SignKeyedScoped(network string, scope xdr.SignatureScope, kps ...*keypair.Full) (*Transaction, error) {
-	if err := checkScope(scope, len(t.operations)+1); err != nil {
-		return nil, err
-	}
-	sigs, err := keyedSignatures(t.envelope, network, scope, kps...)
+	sigs, err := keyedSignatures(t.envelope, network, kps...)
 	if err != nil {
 		return nil, err
 	}
@@ -462,13 +416,10 @@ func (t *Transaction) SignKeyedScoped(network string, scope xdr.SignatureScope, 
 }
 
 // SignMlDsa65 returns a new Transaction instance which extends the current
-// instance with CAP-0092 ML-DSA-65 signatures for scope. The transaction must
-// have a V2 envelope.
-func (t *Transaction) SignMlDsa65(network string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) (*Transaction, error) {
-	if err := checkScope(scope, len(t.operations)+1); err != nil {
-		return nil, err
-	}
-	sigs, err := mlDsa65Signatures(t.envelope, network, scope, keys...)
+// instance with CAP-0092 ML-DSA-65 signatures of the transaction hash. The
+// transaction must have a V2 envelope.
+func (t *Transaction) SignMlDsa65(network string, keys ...*MlDsa65KeyPair) (*Transaction, error) {
+	sigs, err := mlDsa65Signatures(t.envelope, network, keys...)
 	if err != nil {
 		return nil, err
 	}
@@ -698,24 +649,10 @@ func (t *FeeBumpTransaction) Sign(network string, kps ...*keypair.Full) (*FeeBum
 }
 
 // SignKeyed returns a new FeeBumpTransaction instance which extends the
-// current instance with keyed (TX_SIGNATURE_ED25519) signatures derived from
-// the given keypairs, scoped to check 0 (the fee source), the only valid check
-// for outer signatures. The fee bump must have a V2 envelope.
+// current instance with keyed (TX_SIGNATURE_ED25519) signatures of the fee
+// bump hash by the given keypairs. The fee bump must have a V2 envelope.
 func (t *FeeBumpTransaction) SignKeyed(network string, kps ...*keypair.Full) (*FeeBumpTransaction, error) {
-	scope, err := xdr.NewSignatureScope(0)
-	if err != nil {
-		return nil, err
-	}
-	return t.SignKeyedScoped(network, scope, kps...)
-}
-
-// SignKeyedScoped is SignKeyed with an explicit scope.
-func (t *FeeBumpTransaction) SignKeyedScoped(network string, scope xdr.SignatureScope, kps ...*keypair.Full) (*FeeBumpTransaction, error) {
-	// Outer signatures may only select check 0, the fee source.
-	if err := checkScope(scope, 1); err != nil {
-		return nil, err
-	}
-	sigs, err := keyedSignatures(t.envelope, network, scope, kps...)
+	sigs, err := keyedSignatures(t.envelope, network, kps...)
 	if err != nil {
 		return nil, err
 	}
@@ -723,14 +660,10 @@ func (t *FeeBumpTransaction) SignKeyedScoped(network string, scope xdr.Signature
 }
 
 // SignMlDsa65 returns a new FeeBumpTransaction instance which extends the
-// current instance with CAP-0092 ML-DSA-65 signatures for scope over the fee
-// bump hash. The fee bump must have a V2 envelope.
-func (t *FeeBumpTransaction) SignMlDsa65(network string, scope xdr.SignatureScope, keys ...*MlDsa65KeyPair) (*FeeBumpTransaction, error) {
-	// Outer signatures may only select check 0, the fee source.
-	if err := checkScope(scope, 1); err != nil {
-		return nil, err
-	}
-	sigs, err := mlDsa65Signatures(t.envelope, network, scope, keys...)
+// current instance with CAP-0092 ML-DSA-65 signatures of the fee bump hash.
+// The fee bump must have a V2 envelope.
+func (t *FeeBumpTransaction) SignMlDsa65(network string, keys ...*MlDsa65KeyPair) (*FeeBumpTransaction, error) {
+	sigs, err := mlDsa65Signatures(t.envelope, network, keys...)
 	if err != nil {
 		return nil, err
 	}

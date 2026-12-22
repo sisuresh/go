@@ -98,27 +98,6 @@ func HashFeeBumpTransaction(tx xdr.FeeBumpTransaction, passphrase string) ([32]b
 	return hashTx(taggedTx, passphrase)
 }
 
-// HashScopedTxSignature returns the message a CAP-0091 scoped signature (keyed
-// Ed25519 or ML-DSA) signs: the SHA-256 of an ENVELOPE_TYPE_SCOPED_TX_SIGNATURE HashIDPreimage.
-func HashScopedTxSignature(txHash [32]byte, scope xdr.SignatureScope, passphrase string) ([32]byte, error) {
-	if err := validatePassphrase(passphrase); err != nil {
-		return [32]byte{}, err
-	}
-	preimage := xdr.HashIdPreimage{
-		Type: xdr.EnvelopeTypeEnvelopeTypeScopedTxSignature,
-		ScopedTxSignature: &xdr.HashIdPreimageScopedTxSignature{
-			NetworkId: ID(passphrase),
-			TxHash:    txHash,
-			Scope:     scope,
-		},
-	}
-	var b bytes.Buffer
-	if _, err := xdr.Marshal(&b, preimage); err != nil {
-		return [32]byte{}, errors.Wrap(err, "marshal scoped tx signature preimage failed")
-	}
-	return hash.Hash(b.Bytes()), nil
-}
-
 // HashTransactionV0 derives the network specific hash for the provided
 // legacy transaction using the network identified by the supplied passphrase.  The
 // resulting hash is the value that can be signed by stellar secret key to

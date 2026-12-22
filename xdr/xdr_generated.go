@@ -40,10 +40,10 @@ var XdrFilesSHA256 = map[string]string{
 	"xdr/Stellar-contract.x":                "e92d679eb8682b59ad0262422ddca3a43ad5498702ae2e90210bc1f5cead7a8c",
 	"xdr/Stellar-exporter.x":                "a00c83d02e8c8382e06f79a191f1fb5abd097a4bbcab8481c67467e3270e0529",
 	"xdr/Stellar-internal.x":                "227835866c1b2122d1eaf28839ba85ea7289d1cb681dda4ca619c2da3d71fe00",
-	"xdr/Stellar-ledger-entries.x":          "5499692b70a00d2b1bb05fc58585e017fdc214fb942844b60ff76939d031e8de",
+	"xdr/Stellar-ledger-entries.x":          "968d79cdd2652335c025009378b3973843eeaeace922c187a5e99c690903abc9",
 	"xdr/Stellar-ledger.x":                  "b98cc304cb7c7966d6d17842bbe9d7eb7e2af3039d6dafe306e52fa99900d6dc",
 	"xdr/Stellar-overlay.x":                 "8c9b9c13c86fa4672f03d741705b41e7221be0fc48e1ea6eeb1ba07d31ec0723",
-	"xdr/Stellar-transaction.x":             "69ffe1432cc72eca5a63c9fb218765b8fa90f85dbf9be0e370f0e55d43f3ff2f",
+	"xdr/Stellar-transaction.x":             "a7bbcc004424c22089793d4fec249ef269323dd2da31515250b51f217d233c12",
 	"xdr/Stellar-types.x":                   "56ddc1eabf44bc4c0e30e3702f6f7713b2d92a05aa55eb0cdbd3249d29bb6ac9",
 }
 
@@ -11382,8 +11382,7 @@ var _ xdrType = (*LedgerKey)(nil)
 //	     ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS = 10
 //	     ,
 //	     ENVELOPE_TYPE_TX_V2 = 11,
-//	     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 12,
-//	     ENVELOPE_TYPE_SCOPED_TX_SIGNATURE = 13
+//	     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 12
 //	 };
 type EnvelopeType int32
 
@@ -11401,7 +11400,6 @@ const (
 	EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress EnvelopeType = 10
 	EnvelopeTypeEnvelopeTypeTxV2                            EnvelopeType = 11
 	EnvelopeTypeEnvelopeTypeTxFeeBumpV2                     EnvelopeType = 12
-	EnvelopeTypeEnvelopeTypeScopedTxSignature               EnvelopeType = 13
 )
 
 var envelopeTypeMap = map[int32]string{
@@ -11418,7 +11416,6 @@ var envelopeTypeMap = map[int32]string{
 	10: "EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress",
 	11: "EnvelopeTypeEnvelopeTypeTxV2",
 	12: "EnvelopeTypeEnvelopeTypeTxFeeBumpV2",
-	13: "EnvelopeTypeEnvelopeTypeScopedTxSignature",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -34466,71 +34463,6 @@ func (s Operation) xdrType() {}
 
 var _ xdrType = (*Operation)(nil)
 
-// SignatureScope is an XDR Typedef defines as:
-//
-//	typedef opaque SignatureScope[16];
-type SignatureScope [16]byte
-
-// XDRMaxSize implements the Sized interface for SignatureScope
-func (e SignatureScope) XDRMaxSize() int {
-	return 16
-}
-
-// EncodeTo encodes this value using the Encoder.
-func (s *SignatureScope) EncodeTo(e *xdr.Encoder) error {
-	var err error
-	if _, err = e.EncodeFixedOpaque(s[:]); err != nil {
-		return err
-	}
-	return nil
-}
-
-var _ decoderFrom = (*SignatureScope)(nil)
-
-// DecodeFrom decodes this value using the Decoder.
-func (s *SignatureScope) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
-	if maxDepth == 0 {
-		return 0, fmt.Errorf("decoding SignatureScope: %w", ErrMaxDecodingDepthReached)
-	}
-	maxDepth -= 1
-	var err error
-	var n, nTmp int
-	nTmp, err = d.DecodeFixedOpaqueInplace(s[:])
-	n += nTmp
-	if err != nil {
-		return n, fmt.Errorf("decoding SignatureScope: %w", err)
-	}
-	return n, nil
-}
-
-// MarshalBinary implements encoding.BinaryMarshaler.
-func (s SignatureScope) MarshalBinary() ([]byte, error) {
-	b := bytes.Buffer{}
-	e := xdr.NewEncoder(&b)
-	err := s.EncodeTo(e)
-	return b.Bytes(), err
-}
-
-// UnmarshalBinary implements encoding.BinaryUnmarshaler.
-func (s *SignatureScope) UnmarshalBinary(inp []byte) error {
-	r := bytes.NewReader(inp)
-	o := xdr.DefaultDecodeOptions
-	o.MaxInputLen = len(inp)
-	d := xdr.NewDecoderWithOptions(r, o)
-	_, err := s.DecodeFrom(d, o.MaxDepth)
-	return err
-}
-
-var (
-	_ encoding.BinaryMarshaler   = (*SignatureScope)(nil)
-	_ encoding.BinaryUnmarshaler = (*SignatureScope)(nil)
-)
-
-// xdrType signals that this type represents XDR values defined by this package.
-func (s SignatureScope) xdrType() {}
-
-var _ xdrType = (*SignatureScope)(nil)
-
 // HashIdPreimageOperationId is an XDR NestedStruct defines as:
 //
 //	struct
@@ -34996,91 +34928,6 @@ func (s HashIdPreimageSorobanAuthorizationWithAddress) xdrType() {}
 
 var _ xdrType = (*HashIdPreimageSorobanAuthorizationWithAddress)(nil)
 
-// HashIdPreimageScopedTxSignature is an XDR NestedStruct defines as:
-//
-//	struct
-//	     {
-//	         Hash networkID;
-//	         Hash txHash;
-//	         SignatureScope scope;
-//	     }
-type HashIdPreimageScopedTxSignature struct {
-	NetworkId Hash
-	TxHash    Hash
-	Scope     SignatureScope
-}
-
-// EncodeTo encodes this value using the Encoder.
-func (s *HashIdPreimageScopedTxSignature) EncodeTo(e *xdr.Encoder) error {
-	var err error
-	if err = s.NetworkId.EncodeTo(e); err != nil {
-		return err
-	}
-	if err = s.TxHash.EncodeTo(e); err != nil {
-		return err
-	}
-	if err = s.Scope.EncodeTo(e); err != nil {
-		return err
-	}
-	return nil
-}
-
-var _ decoderFrom = (*HashIdPreimageScopedTxSignature)(nil)
-
-// DecodeFrom decodes this value using the Decoder.
-func (s *HashIdPreimageScopedTxSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) {
-	if maxDepth == 0 {
-		return 0, fmt.Errorf("decoding HashIdPreimageScopedTxSignature: %w", ErrMaxDecodingDepthReached)
-	}
-	maxDepth -= 1
-	var err error
-	var n, nTmp int
-	nTmp, err = s.NetworkId.DecodeFrom(d, maxDepth)
-	n += nTmp
-	if err != nil {
-		return n, fmt.Errorf("decoding Hash: %w", err)
-	}
-	nTmp, err = s.TxHash.DecodeFrom(d, maxDepth)
-	n += nTmp
-	if err != nil {
-		return n, fmt.Errorf("decoding Hash: %w", err)
-	}
-	nTmp, err = s.Scope.DecodeFrom(d, maxDepth)
-	n += nTmp
-	if err != nil {
-		return n, fmt.Errorf("decoding SignatureScope: %w", err)
-	}
-	return n, nil
-}
-
-// MarshalBinary implements encoding.BinaryMarshaler.
-func (s HashIdPreimageScopedTxSignature) MarshalBinary() ([]byte, error) {
-	b := bytes.Buffer{}
-	e := xdr.NewEncoder(&b)
-	err := s.EncodeTo(e)
-	return b.Bytes(), err
-}
-
-// UnmarshalBinary implements encoding.BinaryUnmarshaler.
-func (s *HashIdPreimageScopedTxSignature) UnmarshalBinary(inp []byte) error {
-	r := bytes.NewReader(inp)
-	o := xdr.DefaultDecodeOptions
-	o.MaxInputLen = len(inp)
-	d := xdr.NewDecoderWithOptions(r, o)
-	_, err := s.DecodeFrom(d, o.MaxDepth)
-	return err
-}
-
-var (
-	_ encoding.BinaryMarshaler   = (*HashIdPreimageScopedTxSignature)(nil)
-	_ encoding.BinaryUnmarshaler = (*HashIdPreimageScopedTxSignature)(nil)
-)
-
-// xdrType signals that this type represents XDR values defined by this package.
-func (s HashIdPreimageScopedTxSignature) xdrType() {}
-
-var _ xdrType = (*HashIdPreimageScopedTxSignature)(nil)
-
 // HashIdPreimage is an XDR Union defines as:
 //
 //	union HashIDPreimage switch (EnvelopeType type)
@@ -35124,13 +34971,6 @@ var _ xdrType = (*HashIdPreimageScopedTxSignature)(nil)
 //	         SCAddress address;
 //	         SorobanAuthorizedInvocation invocation;
 //	     } sorobanAuthorizationWithAddress;
-//	 case ENVELOPE_TYPE_SCOPED_TX_SIGNATURE:
-//	     struct
-//	     {
-//	         Hash networkID;
-//	         Hash txHash;
-//	         SignatureScope scope;
-//	     } scopedTxSignature;
 //	 };
 type HashIdPreimage struct {
 	Type                            EnvelopeType
@@ -35139,7 +34979,6 @@ type HashIdPreimage struct {
 	ContractId                      *HashIdPreimageContractId
 	SorobanAuthorization            *HashIdPreimageSorobanAuthorization
 	SorobanAuthorizationWithAddress *HashIdPreimageSorobanAuthorizationWithAddress
-	ScopedTxSignature               *HashIdPreimageScopedTxSignature
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -35162,8 +35001,6 @@ func (u HashIdPreimage) ArmForSwitch(sw int32) (string, bool) {
 		return "SorobanAuthorization", true
 	case EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
 		return "SorobanAuthorizationWithAddress", true
-	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
-		return "ScopedTxSignature", true
 	}
 	return "-", false
 }
@@ -35207,13 +35044,6 @@ func NewHashIdPreimage(aType EnvelopeType, value interface{}) (result HashIdPrei
 			return
 		}
 		result.SorobanAuthorizationWithAddress = &tv
-	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
-		tv, ok := value.(HashIdPreimageScopedTxSignature)
-		if !ok {
-			err = errors.New("invalid value, must be HashIdPreimageScopedTxSignature")
-			return
-		}
-		result.ScopedTxSignature = &tv
 	}
 	return
 }
@@ -35343,31 +35173,6 @@ func (u HashIdPreimage) GetSorobanAuthorizationWithAddress() (result HashIdPreim
 	return
 }
 
-// MustScopedTxSignature retrieves the ScopedTxSignature value from the union,
-// panicing if the value is not set.
-func (u HashIdPreimage) MustScopedTxSignature() HashIdPreimageScopedTxSignature {
-	val, ok := u.GetScopedTxSignature()
-
-	if !ok {
-		panic("arm ScopedTxSignature is not set")
-	}
-
-	return val
-}
-
-// GetScopedTxSignature retrieves the ScopedTxSignature value from the union,
-// returning ok if the union's switch indicated the value is valid.
-func (u HashIdPreimage) GetScopedTxSignature() (result HashIdPreimageScopedTxSignature, ok bool) {
-	armName, _ := u.ArmForSwitch(int32(u.Type))
-
-	if armName == "ScopedTxSignature" {
-		result = *u.ScopedTxSignature
-		ok = true
-	}
-
-	return
-}
-
 // EncodeTo encodes this value using the Encoder.
 func (u HashIdPreimage) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -35397,11 +35202,6 @@ func (u HashIdPreimage) EncodeTo(e *xdr.Encoder) error {
 		return nil
 	case EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
 		if err = (*u.SorobanAuthorizationWithAddress).EncodeTo(e); err != nil {
-			return err
-		}
-		return nil
-	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
-		if err = (*u.ScopedTxSignature).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
@@ -35478,17 +35278,6 @@ func (u *HashIdPreimage) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error) 
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding HashIdPreimageSorobanAuthorizationWithAddress: %w", err)
-		}
-		return n, nil
-	case EnvelopeTypeEnvelopeTypeScopedTxSignature:
-		if err = xdr.TrackOutputBytesOf[HashIdPreimageScopedTxSignature](d); err != nil {
-			return n, fmt.Errorf("decoding HashIdPreimageScopedTxSignature: %w", err)
-		}
-		u.ScopedTxSignature = new(HashIdPreimageScopedTxSignature)
-		nTmp, err = (*u.ScopedTxSignature).DecodeFrom(d, maxDepth)
-		n += nTmp
-		if err != nil {
-			return n, fmt.Errorf("decoding HashIdPreimageScopedTxSignature: %w", err)
 		}
 		return n, nil
 	}
@@ -38131,12 +37920,10 @@ var _ xdrType = (*TransactionSignatureType)(nil)
 //	struct Ed25519KeyedSignature
 //	 {
 //	     uint256 ed25519; // full public key of the signer
-//	     SignatureScope scope;
 //	     opaque signature[64];
 //	 };
 type Ed25519KeyedSignature struct {
 	Ed25519   Uint256
-	Scope     SignatureScope
 	Signature [64]byte `xdrmaxsize:"64"`
 }
 
@@ -38144,9 +37931,6 @@ type Ed25519KeyedSignature struct {
 func (s *Ed25519KeyedSignature) EncodeTo(e *xdr.Encoder) error {
 	var err error
 	if err = s.Ed25519.EncodeTo(e); err != nil {
-		return err
-	}
-	if err = s.Scope.EncodeTo(e); err != nil {
 		return err
 	}
 	if _, err = e.EncodeFixedOpaque(s.Signature[:]); err != nil {
@@ -38169,11 +37953,6 @@ func (s *Ed25519KeyedSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, 
 	n += nTmp
 	if err != nil {
 		return n, fmt.Errorf("decoding Uint256: %w", err)
-	}
-	nTmp, err = s.Scope.DecodeFrom(d, maxDepth)
-	n += nTmp
-	if err != nil {
-		return n, fmt.Errorf("decoding SignatureScope: %w", err)
 	}
 	nTmp, err = d.DecodeFixedOpaqueInplace(s.Signature[:])
 	n += nTmp
@@ -38216,12 +37995,10 @@ var _ xdrType = (*Ed25519KeyedSignature)(nil)
 //	struct MlDsa65Signature
 //	 {
 //	     Hash keyID; // key ID of the signer's SignerPublicKey
-//	     SignatureScope scope;
 //	     opaque signature[3309];
 //	 };
 type MlDsa65Signature struct {
 	KeyId     Hash
-	Scope     SignatureScope
 	Signature [3309]byte `xdrmaxsize:"3309"`
 }
 
@@ -38229,9 +38006,6 @@ type MlDsa65Signature struct {
 func (s *MlDsa65Signature) EncodeTo(e *xdr.Encoder) error {
 	var err error
 	if err = s.KeyId.EncodeTo(e); err != nil {
-		return err
-	}
-	if err = s.Scope.EncodeTo(e); err != nil {
 		return err
 	}
 	if _, err = e.EncodeFixedOpaque(s.Signature[:]); err != nil {
@@ -38254,11 +38028,6 @@ func (s *MlDsa65Signature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, error
 	n += nTmp
 	if err != nil {
 		return n, fmt.Errorf("decoding Hash: %w", err)
-	}
-	nTmp, err = s.Scope.DecodeFrom(d, maxDepth)
-	n += nTmp
-	if err != nil {
-		return n, fmt.Errorf("decoding SignatureScope: %w", err)
 	}
 	nTmp, err = d.DecodeFixedOpaqueInplace(s.Signature[:])
 	n += nTmp

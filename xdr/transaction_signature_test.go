@@ -14,7 +14,7 @@ func TestTransactionSignatureMlDsa65(t *testing.T) {
 	}
 	sig := TransactionSignature{
 		Type:    TransactionSignatureTypeTxSignatureMlDsa65,
-		MlDsa65: &MlDsa65Signature{KeyId: keyID, Scope: SignatureScope{1}},
+		MlDsa65: &MlDsa65Signature{KeyId: keyID},
 	}
 	sig.MlDsa65.Signature[0] = 0xaa
 

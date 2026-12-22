@@ -7,9 +7,8 @@ func NewLegacyTransactionSignature(sig DecoratedSignature) TransactionSignature 
 
 // Decorated returns s as a DecoratedSignature. A keyed (TX_SIGNATURE_ED25519)
 // signature gets its key's hint (the key's last 4 bytes); the rest of the key
-// and the scope are dropped. An ML-DSA-65 signature gets its key ID's last 4 bytes as hint and
-// its full 3,309-byte signature (for display: it does not fit opaque<64>, and
-// the scope is dropped).
+// is dropped. An ML-DSA-65 signature gets its key ID's last 4 bytes as hint and
+// its full 3,309-byte signature (for display: it does not fit opaque<64>).
 func (s TransactionSignature) Decorated() DecoratedSignature {
 	switch s.Type {
 	case TransactionSignatureTypeTxSignatureLegacy:
