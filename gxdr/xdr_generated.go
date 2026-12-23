@@ -795,8 +795,8 @@ const (
 	ENVELOPE_TYPE_CONTRACT_ID                        EnvelopeType = 8
 	ENVELOPE_TYPE_SOROBAN_AUTHORIZATION              EnvelopeType = 9
 	ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS EnvelopeType = 10
-	ENVELOPE_TYPE_TX_V2                              EnvelopeType = 11
-	ENVELOPE_TYPE_TX_FEE_BUMP_V2                     EnvelopeType = 12
+	ENVELOPE_TYPE_TX_V2                              EnvelopeType = 12
+	ENVELOPE_TYPE_TX_FEE_BUMP_V2                     EnvelopeType = 13
 )
 
 type BucketListType int32
@@ -2829,8 +2829,8 @@ type TransactionV1Envelope struct {
 type TransactionSignatureType int32
 
 const (
-	TX_SIGNATURE_LEGACY  TransactionSignatureType = 0
-	TX_SIGNATURE_ED25519 TransactionSignatureType = 1
+	TX_SIGNATURE_ED25519 TransactionSignatureType = 0
+	TX_SIGNATURE_HASH_X  TransactionSignatureType = 1
 )
 
 type Ed25519KeyedSignature struct {
@@ -2841,17 +2841,17 @@ type Ed25519KeyedSignature struct {
 
 type TransactionSignature struct {
 	// The union discriminant Type selects among the following arms:
-	//   TX_SIGNATURE_LEGACY:
-	//      Legacy() *DecoratedSignature
 	//   TX_SIGNATURE_ED25519:
 	//      Ed25519() *Ed25519KeyedSignature
+	//   TX_SIGNATURE_HASH_X:
+	//      Preimage() *[]byte // bound 64
 	Type TransactionSignatureType
 	_u   interface{}
 }
 
 type TransactionV2Envelope struct {
 	Tx Transaction
-	/* Each signature is a signature over the SHA256 hash of
+	/* Ed25519 signatures are over the SHA256 hash of
 	 * a TransactionSignaturePayload (same payload as for V1) */
 	Signatures []TransactionSignature // bound 20
 }
@@ -20892,12 +20892,12 @@ func (v *TransactionV1Envelope) XdrRecurse(x XDR, name string) {
 func XDR_TransactionV1Envelope(v *TransactionV1Envelope) *TransactionV1Envelope { return v }
 
 var _XdrNames_TransactionSignatureType = map[int32]string{
-	int32(TX_SIGNATURE_LEGACY):  "TX_SIGNATURE_LEGACY",
 	int32(TX_SIGNATURE_ED25519): "TX_SIGNATURE_ED25519",
+	int32(TX_SIGNATURE_HASH_X):  "TX_SIGNATURE_HASH_X",
 }
 var _XdrValues_TransactionSignatureType = map[string]int32{
-	"TX_SIGNATURE_LEGACY":  int32(TX_SIGNATURE_LEGACY),
 	"TX_SIGNATURE_ED25519": int32(TX_SIGNATURE_ED25519),
+	"TX_SIGNATURE_HASH_X":  int32(TX_SIGNATURE_HASH_X),
 }
 
 func (TransactionSignatureType) XdrEnumNames() map[int32]string {
@@ -20968,27 +20968,12 @@ func (v *Ed25519KeyedSignature) XdrRecurse(x XDR, name string) {
 func XDR_Ed25519KeyedSignature(v *Ed25519KeyedSignature) *Ed25519KeyedSignature { return v }
 
 var _XdrTags_TransactionSignature = map[int32]bool{
-	XdrToI32(TX_SIGNATURE_LEGACY):  true,
 	XdrToI32(TX_SIGNATURE_ED25519): true,
+	XdrToI32(TX_SIGNATURE_HASH_X):  true,
 }
 
 func (_ TransactionSignature) XdrValidTags() map[int32]bool {
 	return _XdrTags_TransactionSignature
-}
-func (u *TransactionSignature) Legacy() *DecoratedSignature {
-	switch u.Type {
-	case TX_SIGNATURE_LEGACY:
-		if v, ok := u._u.(*DecoratedSignature); ok {
-			return v
-		} else {
-			var zero DecoratedSignature
-			u._u = &zero
-			return &zero
-		}
-	default:
-		XdrPanic("TransactionSignature.Legacy accessed when Type == %v", u.Type)
-		return nil
-	}
 }
 func (u *TransactionSignature) Ed25519() *Ed25519KeyedSignature {
 	switch u.Type {
@@ -21005,9 +20990,26 @@ func (u *TransactionSignature) Ed25519() *Ed25519KeyedSignature {
 		return nil
 	}
 }
+
+// SHA256 of the preimage is the signer key
+func (u *TransactionSignature) Preimage() *[]byte {
+	switch u.Type {
+	case TX_SIGNATURE_HASH_X:
+		if v, ok := u._u.(*[]byte); ok {
+			return v
+		} else {
+			var zero []byte
+			u._u = &zero
+			return &zero
+		}
+	default:
+		XdrPanic("TransactionSignature.Preimage accessed when Type == %v", u.Type)
+		return nil
+	}
+}
 func (u TransactionSignature) XdrValid() bool {
 	switch u.Type {
-	case TX_SIGNATURE_LEGACY, TX_SIGNATURE_ED25519:
+	case TX_SIGNATURE_ED25519, TX_SIGNATURE_HASH_X:
 		return true
 	}
 	return false
@@ -21020,19 +21022,19 @@ func (u *TransactionSignature) XdrUnionTagName() string {
 }
 func (u *TransactionSignature) XdrUnionBody() XdrType {
 	switch u.Type {
-	case TX_SIGNATURE_LEGACY:
-		return XDR_DecoratedSignature(u.Legacy())
 	case TX_SIGNATURE_ED25519:
 		return XDR_Ed25519KeyedSignature(u.Ed25519())
+	case TX_SIGNATURE_HASH_X:
+		return XdrVecOpaque{u.Preimage(), 64}
 	}
 	return nil
 }
 func (u *TransactionSignature) XdrUnionBodyName() string {
 	switch u.Type {
-	case TX_SIGNATURE_LEGACY:
-		return "Legacy"
 	case TX_SIGNATURE_ED25519:
 		return "Ed25519"
+	case TX_SIGNATURE_HASH_X:
+		return "Preimage"
 	}
 	return ""
 }
@@ -21049,11 +21051,11 @@ func (u *TransactionSignature) XdrRecurse(x XDR, name string) {
 	}
 	XDR_TransactionSignatureType(&u.Type).XdrMarshal(x, x.Sprintf("%stype", name))
 	switch u.Type {
-	case TX_SIGNATURE_LEGACY:
-		x.Marshal(x.Sprintf("%slegacy", name), XDR_DecoratedSignature(u.Legacy()))
-		return
 	case TX_SIGNATURE_ED25519:
 		x.Marshal(x.Sprintf("%sed25519", name), XDR_Ed25519KeyedSignature(u.Ed25519()))
+		return
+	case TX_SIGNATURE_HASH_X:
+		x.Marshal(x.Sprintf("%spreimage", name), XdrVecOpaque{u.Preimage(), 64})
 		return
 	}
 	XdrPanic("invalid Type (%v) in TransactionSignature", u.Type)

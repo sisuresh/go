@@ -70148,7 +70148,7 @@ func (v TransactionSignatureTypeView) Value() (TransactionSignatureType, error) 
 	}
 	val := TransactionSignatureType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case TransactionSignatureTypeTxSignatureLegacy, TransactionSignatureTypeTxSignatureEd25519:
+	case TransactionSignatureTypeTxSignatureEd25519, TransactionSignatureTypeTxSignatureHashX:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
@@ -70296,6 +70296,44 @@ func (v Ed25519KeyedSignatureView) Fields() (Ed25519KeyedSignatureFields, error)
 	return locateEd25519KeyedSignature(v)
 }
 
+type TransactionSignaturePreimageOpaqueView []byte
+
+func (v TransactionSignaturePreimageOpaqueView) Value() ([]byte, error) {
+	val, err := VarOpaqueView(v).Value()
+	if err != nil {
+		return nil, err
+	}
+	if len(val) > 64 {
+		return nil, viewErrOpaqueExceedsMax(0, uint32(len(val)), 64)
+	}
+	return val, nil
+}
+func (v TransactionSignaturePreimageOpaqueView) size(depth int) (int, error) {
+	return VarOpaqueView(v).size(depth)
+}
+func (v TransactionSignaturePreimageOpaqueView) valid(_ int) (int, error) {
+	if _, err := v.Value(); err != nil {
+		return 0, err
+	}
+	return v.size(0)
+}
+func (v TransactionSignaturePreimageOpaqueView) MustValue() []byte { return must(v.Value()) }
+
+// Raw returns the exact wire bytes for this view, trimmed from the fat slice.
+func (v TransactionSignaturePreimageOpaqueView) Raw() ([]byte, error) { return viewRaw(v) }
+
+// Copy returns an independent copy of this view that does not alias the original bytes.
+func (v TransactionSignaturePreimageOpaqueView) Copy() (TransactionSignaturePreimageOpaqueView, error) {
+	return viewCopy(v)
+}
+
+// ValidateFull checks that this view is well-formed: bounds, schema constraints, and depth limits.
+func (v TransactionSignaturePreimageOpaqueView) ValidateFull() error { return validate(v) }
+func (v TransactionSignaturePreimageOpaqueView) MustRaw() []byte     { return must(v.Raw()) }
+func (v TransactionSignaturePreimageOpaqueView) MustCopy() TransactionSignaturePreimageOpaqueView {
+	return must(v.Copy())
+}
+
 type TransactionSignatureView []byte
 
 func (v TransactionSignatureView) size(depth int) (int, error) {
@@ -70307,8 +70345,8 @@ func (v TransactionSignatureView) size(depth int) (int, error) {
 	}
 	disc := int32(binary.BigEndian.Uint32(v[:4]))
 	switch disc {
-	case int32(TransactionSignatureTypeTxSignatureLegacy):
-		sz, err := DecoratedSignatureView(v[4:]).size(depth + 1)
+	case int32(TransactionSignatureTypeTxSignatureEd25519):
+		sz, err := Ed25519KeyedSignatureView(v[4:]).size(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70316,8 +70354,8 @@ func (v TransactionSignatureView) size(depth int) (int, error) {
 			return 0, viewErrShortBuffer(4, "arm exceeds data")
 		}
 		return 4 + sz, nil
-	case int32(TransactionSignatureTypeTxSignatureEd25519):
-		sz, err := Ed25519KeyedSignatureView(v[4:]).size(depth + 1)
+	case int32(TransactionSignatureTypeTxSignatureHashX):
+		sz, err := TransactionSignaturePreimageOpaqueView(v[4:]).size(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70335,26 +70373,13 @@ func (v TransactionSignatureView) Type() (TransactionSignatureType, error) {
 	}
 	val := TransactionSignatureType(int32(binary.BigEndian.Uint32(v[:4])))
 	switch val {
-	case TransactionSignatureTypeTxSignatureLegacy, TransactionSignatureTypeTxSignatureEd25519:
+	case TransactionSignatureTypeTxSignatureEd25519, TransactionSignatureTypeTxSignatureHashX:
 		return val, nil
 	default:
 		return 0, viewErrUnknownDiscriminant(0, int32(val))
 	}
 }
 func (v TransactionSignatureView) MustType() TransactionSignatureType { return must(v.Type()) }
-func (v TransactionSignatureView) Legacy() (DecoratedSignatureView, error) {
-	if len(v) < 4 {
-		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
-	}
-	disc := int32(binary.BigEndian.Uint32(v[:4]))
-	switch disc {
-	case int32(TransactionSignatureTypeTxSignatureLegacy):
-	default:
-		return nil, viewErrWrongDiscriminant(0, disc, int32(TransactionSignatureTypeTxSignatureLegacy))
-	}
-	return DecoratedSignatureView(v[4:]), nil
-}
-func (v TransactionSignatureView) MustLegacy() DecoratedSignatureView { return must(v.Legacy()) }
 func (v TransactionSignatureView) Ed25519() (Ed25519KeyedSignatureView, error) {
 	if len(v) < 4 {
 		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
@@ -70368,6 +70393,21 @@ func (v TransactionSignatureView) Ed25519() (Ed25519KeyedSignatureView, error) {
 	return Ed25519KeyedSignatureView(v[4:]), nil
 }
 func (v TransactionSignatureView) MustEd25519() Ed25519KeyedSignatureView { return must(v.Ed25519()) }
+func (v TransactionSignatureView) Preimage() (TransactionSignaturePreimageOpaqueView, error) {
+	if len(v) < 4 {
+		return nil, viewErrShortBuffer(0, "need 4 bytes for discriminant")
+	}
+	disc := int32(binary.BigEndian.Uint32(v[:4]))
+	switch disc {
+	case int32(TransactionSignatureTypeTxSignatureHashX):
+	default:
+		return nil, viewErrWrongDiscriminant(0, disc, int32(TransactionSignatureTypeTxSignatureHashX))
+	}
+	return TransactionSignaturePreimageOpaqueView(v[4:]), nil
+}
+func (v TransactionSignatureView) MustPreimage() TransactionSignaturePreimageOpaqueView {
+	return must(v.Preimage())
+}
 func (v TransactionSignatureView) valid(depth int) (int, error) {
 	if depth > maxDepth {
 		return 0, viewErrMaxDepth(0)
@@ -70377,8 +70417,8 @@ func (v TransactionSignatureView) valid(depth int) (int, error) {
 	}
 	disc := int32(binary.BigEndian.Uint32(v[:4]))
 	switch disc {
-	case int32(TransactionSignatureTypeTxSignatureLegacy):
-		sz, err := DecoratedSignatureView(v[4:]).valid(depth + 1)
+	case int32(TransactionSignatureTypeTxSignatureEd25519):
+		sz, err := Ed25519KeyedSignatureView(v[4:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70386,8 +70426,8 @@ func (v TransactionSignatureView) valid(depth int) (int, error) {
 			return 0, viewErrShortBuffer(4, "arm exceeds data")
 		}
 		return 4 + sz, nil
-	case int32(TransactionSignatureTypeTxSignatureEd25519):
-		sz, err := Ed25519KeyedSignatureView(v[4:]).valid(depth + 1)
+	case int32(TransactionSignatureTypeTxSignatureHashX):
+		sz, err := TransactionSignaturePreimageOpaqueView(v[4:]).valid(depth + 1)
 		if err != nil {
 			return 0, err
 		}
@@ -70414,7 +70454,7 @@ func (v TransactionSignatureView) MustCopy() TransactionSignatureView { return m
 type TransactionV2EnvelopeSignaturesView []byte
 
 func (v TransactionV2EnvelopeSignaturesView) Count() (int, error) {
-	return arrayViewCountChecked([]byte(v), 20, 12)
+	return arrayViewCountChecked([]byte(v), 20, 8)
 }
 func (v TransactionV2EnvelopeSignaturesView) size(depth int) (int, error) {
 	if depth > maxDepth {
@@ -70457,7 +70497,7 @@ func (v TransactionV2EnvelopeSignaturesView) At(i int) (TransactionSignatureView
 func (v TransactionV2EnvelopeSignaturesView) Iter() iter.Seq2[TransactionSignatureView, error] {
 	return func(yield func(TransactionSignatureView, error) bool) {
 		var zero TransactionSignatureView
-		count, err := arrayViewCountChecked([]byte(v), 20, 12)
+		count, err := arrayViewCountChecked([]byte(v), 20, 8)
 		if err != nil {
 			yield(zero, err)
 			return
@@ -70481,7 +70521,7 @@ func (v TransactionV2EnvelopeSignaturesView) Iter() iter.Seq2[TransactionSignatu
 	}
 }
 func (v TransactionV2EnvelopeSignaturesView) All() ([]TransactionSignatureView, error) {
-	count, err := arrayViewCountChecked([]byte(v), 20, 12)
+	count, err := arrayViewCountChecked([]byte(v), 20, 8)
 	if err != nil {
 		return nil, err
 	}
@@ -71384,7 +71424,7 @@ func (v FeeBumpTransactionEnvelopeView) Fields() (FeeBumpTransactionEnvelopeFiel
 type FeeBumpTransactionV2EnvelopeSignaturesView []byte
 
 func (v FeeBumpTransactionV2EnvelopeSignaturesView) Count() (int, error) {
-	return arrayViewCountChecked([]byte(v), 20, 12)
+	return arrayViewCountChecked([]byte(v), 20, 8)
 }
 func (v FeeBumpTransactionV2EnvelopeSignaturesView) size(depth int) (int, error) {
 	if depth > maxDepth {
@@ -71427,7 +71467,7 @@ func (v FeeBumpTransactionV2EnvelopeSignaturesView) At(i int) (TransactionSignat
 func (v FeeBumpTransactionV2EnvelopeSignaturesView) Iter() iter.Seq2[TransactionSignatureView, error] {
 	return func(yield func(TransactionSignatureView, error) bool) {
 		var zero TransactionSignatureView
-		count, err := arrayViewCountChecked([]byte(v), 20, 12)
+		count, err := arrayViewCountChecked([]byte(v), 20, 8)
 		if err != nil {
 			yield(zero, err)
 			return
@@ -71451,7 +71491,7 @@ func (v FeeBumpTransactionV2EnvelopeSignaturesView) Iter() iter.Seq2[Transaction
 	}
 }
 func (v FeeBumpTransactionV2EnvelopeSignaturesView) All() ([]TransactionSignatureView, error) {
-	count, err := arrayViewCountChecked([]byte(v), 20, 12)
+	count, err := arrayViewCountChecked([]byte(v), 20, 8)
 	if err != nil {
 		return nil, err
 	}

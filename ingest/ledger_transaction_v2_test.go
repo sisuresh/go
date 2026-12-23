@@ -44,9 +44,11 @@ func v2KeyedSignature(kp *keypair.Full) xdr.TransactionSignature {
 
 func v2Envelopes(tx xdr.Transaction, feeSource xdr.MuxedAccount) map[string]xdr.TransactionEnvelope {
 	sig := v2KeyedSignature(keypair.MustRandom())
-	legacy := xdr.DecoratedSignature{Hint: xdr.SignatureHint{1, 2, 3, 4}, Signature: make(xdr.Signature, 64)}
-	v2 := &xdr.TransactionV2Envelope{Tx: tx, Signatures: []xdr.TransactionSignature{sig, xdr.NewLegacyTransactionSignature(legacy)}}
-	v1 := &xdr.TransactionV1Envelope{Tx: tx, Signatures: []xdr.DecoratedSignature{legacy}}
+	decorated := xdr.DecoratedSignature{Hint: xdr.SignatureHint{1, 2, 3, 4}, Signature: make(xdr.Signature, 64)}
+	preimage := []byte("preimage")
+	hashX := xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureHashX, Preimage: &preimage}
+	v2 := &xdr.TransactionV2Envelope{Tx: tx, Signatures: []xdr.TransactionSignature{sig, hashX}}
+	v1 := &xdr.TransactionV1Envelope{Tx: tx, Signatures: []xdr.DecoratedSignature{decorated}}
 	fb := func(inner xdr.FeeBumpTransactionInnerTx) xdr.FeeBumpTransaction {
 		return xdr.FeeBumpTransaction{FeeSource: feeSource, Fee: 5000, InnerTx: inner}
 	}
@@ -61,7 +63,7 @@ func v2Envelopes(tx xdr.Transaction, feeSource xdr.MuxedAccount) map[string]xdr.
 			Tx: fb(v2Inner), Signatures: []xdr.TransactionSignature{sig},
 		}},
 		"fee-bump-v1-v2-inner": {Type: xdr.EnvelopeTypeEnvelopeTypeTxFeeBump, FeeBump: &xdr.FeeBumpTransactionEnvelope{
-			Tx: fb(v2Inner), Signatures: []xdr.DecoratedSignature{legacy},
+			Tx: fb(v2Inner), Signatures: []xdr.DecoratedSignature{decorated},
 		}},
 	}
 }

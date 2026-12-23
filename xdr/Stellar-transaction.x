@@ -974,8 +974,8 @@ struct TransactionV1Envelope
 
 enum TransactionSignatureType
 {
-    TX_SIGNATURE_LEGACY = 0,
-    TX_SIGNATURE_ED25519 = 1
+    TX_SIGNATURE_ED25519 = 0,
+    TX_SIGNATURE_HASH_X = 1
 };
 
 struct Ed25519KeyedSignature
@@ -986,16 +986,16 @@ struct Ed25519KeyedSignature
 
 union TransactionSignature switch (TransactionSignatureType type)
 {
-case TX_SIGNATURE_LEGACY:
-    DecoratedSignature legacy;
 case TX_SIGNATURE_ED25519:
     Ed25519KeyedSignature ed25519;
+case TX_SIGNATURE_HASH_X:
+    opaque preimage<64>; // SHA256 of the preimage is the signer key
 };
 
 struct TransactionV2Envelope
 {
     Transaction tx;
-    /* Each signature is a signature over the SHA256 hash of
+    /* Ed25519 signatures are over the SHA256 hash of
      * a TransactionSignaturePayload (same payload as for V1) */
     TransactionSignature signatures<20>;
 };

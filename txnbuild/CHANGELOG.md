@@ -7,7 +7,7 @@ file.  This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### New features
 
-* CAP-0091 (protocol 31): `TransactionParams.V2Envelope` and `FeeBumpTransactionParams.V2Envelope` build `ENVELOPE_TYPE_TX_V2` / `ENVELOPE_TYPE_TX_FEE_BUMP_V2` envelopes (a fee bump of either type wraps either inner type); `SignKeyed` adds keyed Ed25519 signatures, `AddTransactionSignature` adds `xdr.TransactionSignature`s, and `TransactionSignatures` returns them.
+* CAP-0091 (protocol 31): `TransactionParams.V2Envelope` and `FeeBumpTransactionParams.V2Envelope` build `ENVELOPE_TYPE_TX_V2` / `ENVELOPE_TYPE_TX_FEE_BUMP_V2` envelopes (a fee bump of either type wraps either inner type); `TransactionSignatures` returns a V2 envelope's typed signatures and `AddTransactionSignature` adds them. On a V2 envelope `Sign`, `SignKeyed` and `AddSignatureBase64` add keyed Ed25519 signatures, `SignHashX` adds a hash(x) preimage, and `AddSignatureDecorated` returns an error.
 
 ### Breaking changes
 

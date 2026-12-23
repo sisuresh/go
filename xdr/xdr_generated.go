@@ -40,10 +40,10 @@ var XdrFilesSHA256 = map[string]string{
 	"xdr/Stellar-contract.x":                "e92d679eb8682b59ad0262422ddca3a43ad5498702ae2e90210bc1f5cead7a8c",
 	"xdr/Stellar-exporter.x":                "a00c83d02e8c8382e06f79a191f1fb5abd097a4bbcab8481c67467e3270e0529",
 	"xdr/Stellar-internal.x":                "227835866c1b2122d1eaf28839ba85ea7289d1cb681dda4ca619c2da3d71fe00",
-	"xdr/Stellar-ledger-entries.x":          "badd13fe5551d18e94f96e33455bf147b7924f57c07776501148a18ca0337437",
+	"xdr/Stellar-ledger-entries.x":          "a8d4e5e561aa2e1522482e1f1212cded26b57aaad56d7d2be637cb2984679967",
 	"xdr/Stellar-ledger.x":                  "b98cc304cb7c7966d6d17842bbe9d7eb7e2af3039d6dafe306e52fa99900d6dc",
 	"xdr/Stellar-overlay.x":                 "8c9b9c13c86fa4672f03d741705b41e7221be0fc48e1ea6eeb1ba07d31ec0723",
-	"xdr/Stellar-transaction.x":             "ecbe34d950fc0e064de151c0da21f6b6d36dddfa77feffd8c186e5acd35b90c3",
+	"xdr/Stellar-transaction.x":             "b28e4ec3bd3986008b60112956351fcd810df437dcb384a871e0dc4ac26df003",
 	"xdr/Stellar-types.x":                   "3c56d9553b4b273967c4330db1cbdac8fba333c46f44d650fcdf2fe10744c46a",
 }
 
@@ -10988,8 +10988,8 @@ var _ xdrType = (*LedgerKey)(nil)
 //	     ENVELOPE_TYPE_SOROBAN_AUTHORIZATION = 9,
 //	     ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS = 10
 //	     ,
-//	     ENVELOPE_TYPE_TX_V2 = 11,
-//	     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 12
+//	     ENVELOPE_TYPE_TX_V2 = 12,
+//	     ENVELOPE_TYPE_TX_FEE_BUMP_V2 = 13
 //	 };
 type EnvelopeType int32
 
@@ -11005,8 +11005,8 @@ const (
 	EnvelopeTypeEnvelopeTypeContractId                      EnvelopeType = 8
 	EnvelopeTypeEnvelopeTypeSorobanAuthorization            EnvelopeType = 9
 	EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress EnvelopeType = 10
-	EnvelopeTypeEnvelopeTypeTxV2                            EnvelopeType = 11
-	EnvelopeTypeEnvelopeTypeTxFeeBumpV2                     EnvelopeType = 12
+	EnvelopeTypeEnvelopeTypeTxV2                            EnvelopeType = 12
+	EnvelopeTypeEnvelopeTypeTxFeeBumpV2                     EnvelopeType = 13
 )
 
 var envelopeTypeMap = map[int32]string{
@@ -11021,8 +11021,8 @@ var envelopeTypeMap = map[int32]string{
 	8:  "EnvelopeTypeEnvelopeTypeContractId",
 	9:  "EnvelopeTypeEnvelopeTypeSorobanAuthorization",
 	10: "EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress",
-	11: "EnvelopeTypeEnvelopeTypeTxV2",
-	12: "EnvelopeTypeEnvelopeTypeTxFeeBumpV2",
+	12: "EnvelopeTypeEnvelopeTypeTxV2",
+	13: "EnvelopeTypeEnvelopeTypeTxFeeBumpV2",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -37434,19 +37434,19 @@ var _ xdrType = (*TransactionV1Envelope)(nil)
 //
 //	enum TransactionSignatureType
 //	 {
-//	     TX_SIGNATURE_LEGACY = 0,
-//	     TX_SIGNATURE_ED25519 = 1
+//	     TX_SIGNATURE_ED25519 = 0,
+//	     TX_SIGNATURE_HASH_X = 1
 //	 };
 type TransactionSignatureType int32
 
 const (
-	TransactionSignatureTypeTxSignatureLegacy  TransactionSignatureType = 0
-	TransactionSignatureTypeTxSignatureEd25519 TransactionSignatureType = 1
+	TransactionSignatureTypeTxSignatureEd25519 TransactionSignatureType = 0
+	TransactionSignatureTypeTxSignatureHashX   TransactionSignatureType = 1
 )
 
 var transactionSignatureTypeMap = map[int32]string{
-	0: "TransactionSignatureTypeTxSignatureLegacy",
-	1: "TransactionSignatureTypeTxSignatureEd25519",
+	0: "TransactionSignatureTypeTxSignatureEd25519",
+	1: "TransactionSignatureTypeTxSignatureHashX",
 }
 
 // ValidEnum validates a proposed value for this enum.  Implements
@@ -37597,15 +37597,15 @@ var _ xdrType = (*Ed25519KeyedSignature)(nil)
 //
 //	union TransactionSignature switch (TransactionSignatureType type)
 //	 {
-//	 case TX_SIGNATURE_LEGACY:
-//	     DecoratedSignature legacy;
 //	 case TX_SIGNATURE_ED25519:
 //	     Ed25519KeyedSignature ed25519;
+//	 case TX_SIGNATURE_HASH_X:
+//	     opaque preimage<64>; // SHA256 of the preimage is the signer key
 //	 };
 type TransactionSignature struct {
-	Type    TransactionSignatureType
-	Legacy  *DecoratedSignature
-	Ed25519 *Ed25519KeyedSignature
+	Type     TransactionSignatureType
+	Ed25519  *Ed25519KeyedSignature
+	Preimage *[]byte `xdrmaxsize:"64"`
 }
 
 // SwitchFieldName returns the field name in which this union's
@@ -37618,10 +37618,10 @@ func (u TransactionSignature) SwitchFieldName() string {
 // the value for an instance of TransactionSignature
 func (u TransactionSignature) ArmForSwitch(sw int32) (string, bool) {
 	switch TransactionSignatureType(sw) {
-	case TransactionSignatureTypeTxSignatureLegacy:
-		return "Legacy", true
 	case TransactionSignatureTypeTxSignatureEd25519:
 		return "Ed25519", true
+	case TransactionSignatureTypeTxSignatureHashX:
+		return "Preimage", true
 	}
 	return "-", false
 }
@@ -37630,13 +37630,6 @@ func (u TransactionSignature) ArmForSwitch(sw int32) (string, bool) {
 func NewTransactionSignature(aType TransactionSignatureType, value interface{}) (result TransactionSignature, err error) {
 	result.Type = aType
 	switch TransactionSignatureType(aType) {
-	case TransactionSignatureTypeTxSignatureLegacy:
-		tv, ok := value.(DecoratedSignature)
-		if !ok {
-			err = errors.New("invalid value, must be DecoratedSignature")
-			return
-		}
-		result.Legacy = &tv
 	case TransactionSignatureTypeTxSignatureEd25519:
 		tv, ok := value.(Ed25519KeyedSignature)
 		if !ok {
@@ -37644,32 +37637,14 @@ func NewTransactionSignature(aType TransactionSignatureType, value interface{}) 
 			return
 		}
 		result.Ed25519 = &tv
+	case TransactionSignatureTypeTxSignatureHashX:
+		tv, ok := value.([]byte)
+		if !ok {
+			err = errors.New("invalid value, must be []byte")
+			return
+		}
+		result.Preimage = &tv
 	}
-	return
-}
-
-// MustLegacy retrieves the Legacy value from the union,
-// panicing if the value is not set.
-func (u TransactionSignature) MustLegacy() DecoratedSignature {
-	val, ok := u.GetLegacy()
-
-	if !ok {
-		panic("arm Legacy is not set")
-	}
-
-	return val
-}
-
-// GetLegacy retrieves the Legacy value from the union,
-// returning ok if the union's switch indicated the value is valid.
-func (u TransactionSignature) GetLegacy() (result DecoratedSignature, ok bool) {
-	armName, _ := u.ArmForSwitch(int32(u.Type))
-
-	if armName == "Legacy" {
-		result = *u.Legacy
-		ok = true
-	}
-
 	return
 }
 
@@ -37698,6 +37673,31 @@ func (u TransactionSignature) GetEd25519() (result Ed25519KeyedSignature, ok boo
 	return
 }
 
+// MustPreimage retrieves the Preimage value from the union,
+// panicing if the value is not set.
+func (u TransactionSignature) MustPreimage() []byte {
+	val, ok := u.GetPreimage()
+
+	if !ok {
+		panic("arm Preimage is not set")
+	}
+
+	return val
+}
+
+// GetPreimage retrieves the Preimage value from the union,
+// returning ok if the union's switch indicated the value is valid.
+func (u TransactionSignature) GetPreimage() (result []byte, ok bool) {
+	armName, _ := u.ArmForSwitch(int32(u.Type))
+
+	if armName == "Preimage" {
+		result = *u.Preimage
+		ok = true
+	}
+
+	return
+}
+
 // EncodeTo encodes this value using the Encoder.
 func (u TransactionSignature) EncodeTo(e *xdr.Encoder) error {
 	var err error
@@ -37705,13 +37705,13 @@ func (u TransactionSignature) EncodeTo(e *xdr.Encoder) error {
 		return err
 	}
 	switch TransactionSignatureType(u.Type) {
-	case TransactionSignatureTypeTxSignatureLegacy:
-		if err = (*u.Legacy).EncodeTo(e); err != nil {
+	case TransactionSignatureTypeTxSignatureEd25519:
+		if err = (*u.Ed25519).EncodeTo(e); err != nil {
 			return err
 		}
 		return nil
-	case TransactionSignatureTypeTxSignatureEd25519:
-		if err = (*u.Ed25519).EncodeTo(e); err != nil {
+	case TransactionSignatureTypeTxSignatureHashX:
+		if _, err = e.EncodeOpaque((*u.Preimage)[:]); err != nil {
 			return err
 		}
 		return nil
@@ -37735,17 +37735,6 @@ func (u *TransactionSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, e
 		return n, fmt.Errorf("decoding TransactionSignatureType: %w", err)
 	}
 	switch TransactionSignatureType(u.Type) {
-	case TransactionSignatureTypeTxSignatureLegacy:
-		if err = xdr.TrackOutputBytesOf[DecoratedSignature](d); err != nil {
-			return n, fmt.Errorf("decoding DecoratedSignature: %w", err)
-		}
-		u.Legacy = new(DecoratedSignature)
-		nTmp, err = (*u.Legacy).DecodeFrom(d, maxDepth)
-		n += nTmp
-		if err != nil {
-			return n, fmt.Errorf("decoding DecoratedSignature: %w", err)
-		}
-		return n, nil
 	case TransactionSignatureTypeTxSignatureEd25519:
 		if err = xdr.TrackOutputBytesOf[Ed25519KeyedSignature](d); err != nil {
 			return n, fmt.Errorf("decoding Ed25519KeyedSignature: %w", err)
@@ -37755,6 +37744,17 @@ func (u *TransactionSignature) DecodeFrom(d *xdr.Decoder, maxDepth uint) (int, e
 		n += nTmp
 		if err != nil {
 			return n, fmt.Errorf("decoding Ed25519KeyedSignature: %w", err)
+		}
+		return n, nil
+	case TransactionSignatureTypeTxSignatureHashX:
+		if err = xdr.TrackOutputBytesOf[[]byte](d); err != nil {
+			return n, fmt.Errorf("decoding []byte: %w", err)
+		}
+		u.Preimage = new([]byte)
+		(*u.Preimage), nTmp, err = d.DecodeOpaque(64)
+		n += nTmp
+		if err != nil {
+			return n, fmt.Errorf("decoding Preimage: %w", err)
 		}
 		return n, nil
 	}
@@ -37794,7 +37794,7 @@ var _ xdrType = (*TransactionSignature)(nil)
 //	struct TransactionV2Envelope
 //	 {
 //	     Transaction tx;
-//	     /* Each signature is a signature over the SHA256 hash of
+//	     /* Ed25519 signatures are over the SHA256 hash of
 //	      * a TransactionSignaturePayload (same payload as for V1) */
 //	     TransactionSignature signatures<20>;
 //	 };
