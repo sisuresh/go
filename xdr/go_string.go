@@ -52,10 +52,10 @@ func (e FeeBumpTransactionInnerTx) GoString() string {
 // GoString implements fmt.GoStringer.
 func (s TransactionSignature) GoString() string {
 	switch s.Type {
-	case TransactionSignatureTypeTxSignatureLegacy:
-		return fmt.Sprintf("xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureLegacy, Legacy: &%#v}", *s.Legacy)
 	case TransactionSignatureTypeTxSignatureEd25519:
 		return fmt.Sprintf("xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureEd25519, Ed25519: &%#v}", *s.Ed25519)
+	case TransactionSignatureTypeTxSignatureHashX:
+		return fmt.Sprintf("xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureHashX, Preimage: &%#v}", *s.Preimage)
 	case TransactionSignatureTypeTxSignatureMlDsa65:
 		return fmt.Sprintf("xdr.TransactionSignature{Type: xdr.TransactionSignatureTypeTxSignatureMlDsa65, MlDsa65: &%#v}", *s.MlDsa65)
 	default:

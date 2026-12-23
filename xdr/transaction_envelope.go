@@ -38,7 +38,7 @@ func (e TransactionEnvelope) FeeBumpFee() int64 {
 }
 
 // FeeBumpSignatures returns the list of signatures for the fee bump transaction.
-// Keyed signatures are returned as described in Signatures.
+// Those of a V2 envelope are returned as described in Signatures.
 func (e TransactionEnvelope) FeeBumpSignatures() []DecoratedSignature {
 	if e.Type == EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
 		return decoratedSignatures(e.MustFeeBumpV2().Signatures)
@@ -46,13 +46,14 @@ func (e TransactionEnvelope) FeeBumpSignatures() []DecoratedSignature {
 	return e.MustFeeBump().Signatures
 }
 
-// FeeBumpTransactionSignatures returns the fee bump's own signatures; those of
-// an ENVELOPE_TYPE_TX_FEE_BUMP envelope are wrapped as TX_SIGNATURE_LEGACY.
+// FeeBumpTransactionSignatures returns the own signatures of an
+// ENVELOPE_TYPE_TX_FEE_BUMP_V2 envelope. It returns nil for an
+// ENVELOPE_TYPE_TX_FEE_BUMP envelope; use FeeBumpSignatures for those.
 func (e TransactionEnvelope) FeeBumpTransactionSignatures() []TransactionSignature {
 	if e.Type == EnvelopeTypeEnvelopeTypeTxFeeBumpV2 {
 		return e.MustFeeBumpV2().Signatures
 	}
-	return legacyTransactionSignatures(e.MustFeeBump().Signatures)
+	return nil
 }
 
 func (e TransactionEnvelope) tx() *Transaction {
@@ -119,9 +120,9 @@ func (e TransactionEnvelope) Fee() uint32 {
 // Signatures returns the list of signatures included in the transaction envelope
 // If the transaction envelope is for a fee bump transaction, Signatures()
 // returns the signatures for the inner transaction.
-// Keyed (TX_SIGNATURE_ED25519) signatures of a V2 envelope are returned as
-// DecoratedSignatures whose hint is the signer key's last 4 bytes; use
-// TransactionSignatures to keep the key.
+// The signatures of a V2 envelope are returned as described in
+// TransactionSignature.Decorated; use TransactionSignatures to keep their type
+// and key.
 func (e TransactionEnvelope) Signatures() []DecoratedSignature {
 	switch e.Type {
 	case EnvelopeTypeEnvelopeTypeTxV0:
@@ -137,9 +138,9 @@ func (e TransactionEnvelope) Signatures() []DecoratedSignature {
 	}
 }
 
-// TransactionSignatures returns the signatures included in the transaction
-// envelope (for a fee bump, those of the inner transaction); V0/V1 signatures
-// are wrapped as TX_SIGNATURE_LEGACY.
+// TransactionSignatures returns the signatures of an ENVELOPE_TYPE_TX_V2
+// envelope, or for a fee bump those of its ENVELOPE_TYPE_TX_V2 inner
+// transaction. It returns nil for V0 and V1 envelopes; use Signatures for those.
 func (e TransactionEnvelope) TransactionSignatures() []TransactionSignature {
 	switch e.Type {
 	case EnvelopeTypeEnvelopeTypeTxV2:
@@ -147,7 +148,7 @@ func (e TransactionEnvelope) TransactionSignatures() []TransactionSignature {
 	case EnvelopeTypeEnvelopeTypeTxFeeBump, EnvelopeTypeEnvelopeTypeTxFeeBumpV2:
 		return e.FeeBumpInnerEnvelope().TransactionSignatures()
 	default:
-		return legacyTransactionSignatures(e.Signatures())
+		return nil
 	}
 }
 

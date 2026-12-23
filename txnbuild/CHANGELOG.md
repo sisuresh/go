@@ -7,9 +7,9 @@ file.  This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### New features
 
-* CAP-0091 (protocol 31): `TransactionParams.V2Envelope` and `FeeBumpTransactionParams.V2Envelope` build `ENVELOPE_TYPE_TX_V2` / `ENVELOPE_TYPE_TX_FEE_BUMP_V2` envelopes (a fee bump of either type wraps either inner type); `SignKeyed` adds keyed Ed25519 signatures of the transaction hash (the fee bump hash for a fee bump's own signatures), `AddTransactionSignature` adds `xdr.TransactionSignature`s, and `TransactionSignatures` returns them.
+* CAP-0091 (protocol 31): `TransactionParams.V2Envelope` and `FeeBumpTransactionParams.V2Envelope` build `ENVELOPE_TYPE_TX_V2` / `ENVELOPE_TYPE_TX_FEE_BUMP_V2` envelopes (a fee bump of either type wraps either inner type); `TransactionSignatures` returns a V2 envelope's typed signatures and `AddTransactionSignature` adds them. On a V2 envelope `Sign`, `SignKeyed` and `AddSignatureBase64` add keyed Ed25519 signatures, `SignHashX` adds a hash(x) preimage, and `AddSignatureDecorated` returns an error.
 * CAP-0092 (protocol 31, experiment): `MlDsa65KeyPair` (`SignerPublicKey`, `KeyID` = SHA-256 of the XDR `SignerPublicKey`, `R…` `SignerAddress`), `SetOptions` signers by full key (`Signer.PublicKey`) or by `R…` address, and `SignMlDsa65` on `Transaction`/`FeeBumpTransaction`, which signs the same hash (ML-DSA-65 via github.com/cloudflare/circl). `R…` extra signers are rejected.
-* For V2 envelopes `Signatures()` returns only the legacy signatures; use `TransactionSignatures()` for all of them.
+* `Signatures()` leaves out ML-DSA signatures; use `TransactionSignatures()` for all signatures of a V2 envelope.
 
 ### Breaking changes
 

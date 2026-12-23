@@ -1,7 +1,6 @@
 package txnbuild
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"testing"
@@ -104,29 +103,25 @@ func TestNewTransactionV2EnvelopeSoroban(t *testing.T) {
 	assert.Equal(t, int64(2*2*MinBaseFee+1000), fb.MaxFee())
 }
 
-func TestTransactionV2SignKeyedAndLegacy(t *testing.T) {
+func TestTransactionV2Sign(t *testing.T) {
 	kp0, kp1 := newKeypair0(), newKeypair1()
-	tx := newTestTx(t, true)
-	hash, err := tx.Hash(network.TestNetworkPassphrase)
+	unsigned := newTestTx(t, true)
+	hash, err := unsigned.Hash(network.TestNetworkPassphrase)
 	require.NoError(t, err)
 
-	tx, err = tx.SignKeyed(network.TestNetworkPassphrase, kp0)
+	tx, err := unsigned.SignKeyed(network.TestNetworkPassphrase, kp0)
 	require.NoError(t, err)
 	tx, err = tx.Sign(network.TestNetworkPassphrase, kp1)
 	require.NoError(t, err)
 
 	sigs := tx.TransactionSignatures()
 	require.Len(t, sigs, 2)
-	require.Equal(t, xdr.TransactionSignatureTypeTxSignatureEd25519, sigs[0].Type)
-	require.Equal(t, xdr.TransactionSignatureTypeTxSignatureLegacy, sigs[1].Type)
-	assert.Equal(t, rawKey(t, kp0), sigs[0].Ed25519.Ed25519)
-	assert.NoError(t, kp0.Verify(hash[:], sigs[0].Ed25519.Signature[:]))
-	legacy0, err := kp0.Sign(hash[:])
-	require.NoError(t, err)
-	assert.Equal(t, legacy0, sigs[0].Ed25519.Signature[:], "a keyed signature is the legacy signature rewrapped")
-	assert.NoError(t, kp1.Verify(hash[:], sigs[1].Legacy.Signature))
-	require.Len(t, tx.Signatures(), 1, "Signatures returns only legacy signatures")
-	assert.Equal(t, xdr.SignatureHint(kp1.Hint()), tx.Signatures()[0].Hint)
+	for i, kp := range []*keypair.Full{kp0, kp1} {
+		require.Equal(t, xdr.TransactionSignatureTypeTxSignatureEd25519, sigs[i].Type)
+		assert.Equal(t, rawKey(t, kp), sigs[i].Ed25519.Ed25519)
+		assert.NoError(t, kp.Verify(hash[:], sigs[i].Ed25519.Signature[:]))
+		assert.Equal(t, xdr.SignatureHint(kp.Hint()), tx.Signatures()[i].Hint)
+	}
 
 	b64, err := tx.Base64()
 	require.NoError(t, err)
@@ -137,45 +132,82 @@ func TestTransactionV2SignKeyedAndLegacy(t *testing.T) {
 	preimage := []byte("preimage")
 	tx, err = tx.SignHashX(preimage)
 	require.NoError(t, err)
+	_, err = tx.SignHashX(make([]byte, 65))
+	assert.Error(t, err)
 	extra, err := kp0.Sign(hash[:])
 	require.NoError(t, err)
 	tx, err = tx.AddSignatureBase64(network.TestNetworkPassphrase, kp0.Address(), base64.StdEncoding.EncodeToString(extra))
 	require.NoError(t, err)
+	_, err = tx.AddSignatureBase64(network.TestNetworkPassphrase, kp1.Address(), base64.StdEncoding.EncodeToString(extra))
+	assert.Error(t, err)
+
 	sigs = tx.TransactionSignatures()
 	require.Len(t, sigs, 4)
-	preimageHash := sha256.Sum256(preimage)
-	assert.Equal(t, xdr.Signature(preimage), sigs[2].Legacy.Signature)
-	assert.Equal(t, xdr.SignatureHint(preimageHash[28:]), sigs[2].Legacy.Hint)
-	assert.Equal(t, xdr.TransactionSignatureTypeTxSignatureLegacy, sigs[3].Type)
+	require.Equal(t, xdr.TransactionSignatureTypeTxSignatureHashX, sigs[2].Type)
+	assert.Equal(t, preimage, *sigs[2].Preimage)
+	assert.Equal(t, sigs[0], sigs[3], "the base64 signature becomes a keyed one")
+	b64, err = tx.Base64()
+	require.NoError(t, err)
+	parsed, ok = parseGeneric(t, b64).Transaction()
+	require.True(t, ok)
+	assert.Equal(t, sigs, parsed.TransactionSignatures())
 
 	cleared, err := tx.ClearSignatures()
 	require.NoError(t, err)
 	assert.Empty(t, cleared.TransactionSignatures())
 	assert.Len(t, tx.TransactionSignatures(), 4, "clearing must not modify the original")
+	assert.Empty(t, unsigned.TransactionSignatures(), "signing must not modify the original")
 }
 
-func TestSignKeyedRequiresV2Envelope(t *testing.T) {
+// The hinted form of each V2 signature is the one a V1 envelope carries.
+func TestV2SignaturesMatchV1(t *testing.T) {
 	kp0 := newKeypair0()
-	v1 := newTestTx(t, false)
-	_, err := v1.SignKeyed(network.TestNetworkPassphrase, kp0)
+	sign := func(tx *Transaction) *Transaction {
+		tx, err := tx.Sign(network.TestNetworkPassphrase, kp0)
+		require.NoError(t, err)
+		tx, err = tx.SignHashX([]byte("preimage"))
+		require.NoError(t, err)
+		return tx
+	}
+	v1, v2 := sign(newTestTx(t, false)), sign(newTestTx(t, true))
+	assert.Equal(t, v1.Signatures(), v2.Signatures())
+	assert.Nil(t, v1.TransactionSignatures())
+
+	copied, err := newTestTx(t, false).AddSignatureDecorated(v2.Signatures()...)
+	require.NoError(t, err)
+	assert.Equal(t, v1.ToXDR(), copied.ToXDR())
+
+	keyed, err := xdr.NewEd25519TransactionSignature(rawKey(t, kp0), v1.Signatures()[0].Signature)
+	require.NoError(t, err)
+	assert.Equal(t, v2.TransactionSignatures()[0], keyed)
+}
+
+func TestSignatureTypeMustMatchEnvelope(t *testing.T) {
+	kp0 := newKeypair0()
+	decorated := xdr.DecoratedSignature{Hint: xdr.SignatureHint{1, 2, 3, 4}, Signature: xdr.Signature{5}}
+	hashX, err := xdr.NewHashXTransactionSignature([]byte("x"))
+	require.NoError(t, err)
+	v1, v2 := newTestTx(t, false), newTestTx(t, true)
+
+	_, err = v1.SignKeyed(network.TestNetworkPassphrase, kp0)
+	assert.Error(t, err)
+	_, err = v1.AddTransactionSignature(hashX)
+	assert.Error(t, err)
+	_, err = v2.AddSignatureDecorated(decorated)
 	assert.Error(t, err)
 
-	fb, err := NewFeeBumpTransaction(FeeBumpTransactionParams{Inner: v1, FeeAccount: newKeypair1().Address(), BaseFee: MinBaseFee})
-	require.NoError(t, err)
-	_, err = fb.SignKeyed(network.TestNetworkPassphrase, kp0)
-	assert.Error(t, err)
-
-	keyedTx, err := newTestTx(t, true).SignKeyed(network.TestNetworkPassphrase, kp0)
-	require.NoError(t, err)
-	_, err = v1.AddTransactionSignature(keyedTx.TransactionSignatures()...)
-	assert.Error(t, err)
-
-	legacy := xdr.DecoratedSignature{Hint: xdr.SignatureHint{1, 2, 3, 4}, Signature: xdr.Signature{5}}
-	viaTxSig, err := v1.AddTransactionSignature(xdr.NewLegacyTransactionSignature(legacy))
-	require.NoError(t, err)
-	viaDecorated, err := v1.AddSignatureDecorated(legacy)
-	require.NoError(t, err)
-	assert.Equal(t, viaDecorated.ToXDR(), viaTxSig.ToXDR())
+	for _, outerV2 := range []bool{false, true} {
+		fb, err := NewFeeBumpTransaction(FeeBumpTransactionParams{
+			Inner: v1, FeeAccount: newKeypair1().Address(), BaseFee: MinBaseFee, V2Envelope: outerV2,
+		})
+		require.NoError(t, err)
+		_, err = fb.SignKeyed(network.TestNetworkPassphrase, kp0)
+		assert.Equal(t, outerV2, err == nil)
+		_, err = fb.AddTransactionSignature(hashX)
+		assert.Equal(t, outerV2, err == nil)
+		_, err = fb.AddSignatureDecorated(decorated)
+		assert.Equal(t, outerV2, err != nil)
+	}
 }
 
 func TestFeeBumpV2Matrix(t *testing.T) {
@@ -230,6 +262,9 @@ func TestFeeBumpV2Matrix(t *testing.T) {
 				fb, err = fb.Sign(network.TestNetworkPassphrase, kp1)
 				require.NoError(t, err)
 				assert.NoError(t, kp1.Verify(gotHash[:], fb.Signatures()[0].Signature))
+				if outerV2 {
+					assert.Equal(t, rawKey(t, kp1), fb.TransactionSignatures()[0].MustEd25519().Ed25519)
+				}
 
 				b64, err := fb.Base64()
 				require.NoError(t, err)
@@ -239,6 +274,8 @@ func TestFeeBumpV2Matrix(t *testing.T) {
 				assert.Equal(t, wantInner, parsed.InnerTransaction().ToXDR().Type)
 				assert.Equal(t, inner.TransactionSignatures(), parsed.InnerTransaction().TransactionSignatures())
 				assert.Equal(t, fb.TransactionSignatures(), parsed.TransactionSignatures())
+				assert.Equal(t, inner.Signatures(), parsed.InnerTransaction().Signatures())
+				assert.Equal(t, fb.Signatures(), parsed.Signatures())
 				assert.Equal(t, fb.MaxFee(), parsed.MaxFee())
 				assert.Equal(t, fb.FeeAccount(), parsed.FeeAccount())
 				parsedB64, err := parsed.Base64()
@@ -294,26 +331,23 @@ func TestSignKeyedFeeBump(t *testing.T) {
 	assert.Equal(t, inner, parsed.InnerTransaction().TransactionSignatures())
 }
 
-func TestSignaturesRoundTripLegacyOnly(t *testing.T) {
-	kp0, kp1 := newKeypair0(), newKeypair1()
+// Signatures leaves out ML-DSA signatures, so what it returns fits a V1 envelope.
+func TestSignaturesWithoutMlDsa(t *testing.T) {
+	kp0 := newKeypair0()
 	mk, err := NewMlDsa65KeyPair()
 	require.NoError(t, err)
-	tx := newTestTx(t, true)
-	signed, err := tx.Sign(network.TestNetworkPassphrase, kp0)
+	signed, err := newTestTx(t, true).SignMlDsa65(network.TestNetworkPassphrase, mk)
 	require.NoError(t, err)
-	signed, err = signed.SignKeyed(network.TestNetworkPassphrase, kp1)
-	require.NoError(t, err)
-	signed, err = signed.SignMlDsa65(network.TestNetworkPassphrase, mk)
+	signed, err = signed.Sign(network.TestNetworkPassphrase, kp0)
 	require.NoError(t, err)
 
-	require.Len(t, signed.TransactionSignatures(), 3)
-	legacy := signed.Signatures()
-	require.Len(t, legacy, 1)
-	assert.Equal(t, signed.TransactionSignatures()[0].MustLegacy(), legacy[0])
+	require.Len(t, signed.TransactionSignatures(), 2)
+	require.Len(t, signed.Signatures(), 1)
 
-	// Copying Signatures() onto another copy keeps them valid legacy signatures.
-	merged, err := tx.AddSignatureDecorated(legacy...)
+	v1 := newTestTx(t, false)
+	want, err := v1.Sign(network.TestNetworkPassphrase, kp0)
 	require.NoError(t, err)
-	_, err = merged.Base64()
+	copied, err := v1.AddSignatureDecorated(signed.Signatures()...)
 	require.NoError(t, err)
+	assert.Equal(t, want.ToXDR(), copied.ToXDR())
 }

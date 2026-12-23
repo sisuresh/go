@@ -704,35 +704,36 @@ func (t *LedgerTransaction) ResultCode() string {
 	return t.Result.Result.Result.Code.String()
 }
 
-// Signers returns one string per signature. A legacy or keyed Ed25519
-// signature is its signature bytes strkey-encoded as a G... address (the
-// historical format); an ML-DSA-65 signature, too large for that, is the
-// R... address of its signer.
+// Signers returns one string per signature: its bytes strkey-encoded as a G...
+// address (the historical format), or for an ML-DSA-65 signature, too large for
+// that, the R... address of its signer.
 func (t *LedgerTransaction) Signers() (signers []string, err error) {
 	if t.Envelope.IsFeeBump() {
-		return getTxSigners(t.Envelope.FeeBumpTransactionSignatures())
+		return getTxSigners(t.Envelope.FeeBumpSignatures(), t.Envelope.FeeBumpTransactionSignatures())
 	}
 
-	return getTxSigners(t.Envelope.TransactionSignatures())
+	return getTxSigners(t.Envelope.Signatures(), t.Envelope.TransactionSignatures())
 }
 
-func getTxSigners(xdrSignatures []xdr.TransactionSignature) ([]string, error) {
-	signers := make([]string, len(xdrSignatures))
+// getTxSigners takes the signatures in decorated form and, for a V2 envelope,
+// also the typed ones at the same indexes.
+func getTxSigners(decorated []xdr.DecoratedSignature, typed []xdr.TransactionSignature) ([]string, error) {
+	signers := make([]string, len(decorated))
 
-	for i, sig := range xdrSignatures {
+	for i, sig := range decorated {
 		var signer string
 		var err error
-		if sig.Type == xdr.TransactionSignatureTypeTxSignatureMlDsa65 {
+		if i < len(typed) && typed[i].Type == xdr.TransactionSignatureTypeTxSignatureMlDsa65 {
 			key := xdr.SignerKey{
 				Type: xdr.SignerKeyTypeSignerKeyTypePublicKeyHash,
 				PublicKeyHash: &xdr.SignerPublicKeyHash{
 					Type:  xdr.SignerPublicKeyTypeSignerPublicKeyMlDsa65,
-					KeyId: sig.MustMlDsa65().KeyId,
+					KeyId: typed[i].MustMlDsa65().KeyId,
 				},
 			}
 			signer, err = key.GetAddress()
 		} else {
-			signer, err = strkey.Encode(strkey.VersionByteAccountID, sig.Decorated().Signature)
+			signer, err = strkey.Encode(strkey.VersionByteAccountID, sig.Signature)
 		}
 		if err != nil {
 			return nil, err
